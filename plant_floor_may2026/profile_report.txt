@@ -1,0 +1,174 @@
+=== AC  (48,251 rows)  2026-05-15 07:26:09 -> 2026-06-02 06:53:51
+    cols: ['iD', 'machineName', 'machineCode', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'MHECode', 'ProductionIDSerialNo', 'QualityStatus', 'SyncStatus', 'Weight', 'SUOM', 'LiveQty']
+    machines (3): ['AC270', 'AC430', 'AC440']
+    UOM: ['NUM']   qty sum: 668,880
+    distinct items: 291   top: {'B99FC_0104': np.int64(1061), 'B186FC_0102': np.int64(972), 'S71FC_0104': np.int64(959), 'B96FC_0104': np.int64(941), 'T4026FC_0104': np.int64(861), 'MB184MC_0105': np.int64(784), 'T638FC_0104': np.int64(721), 'MT4024MC_0105': np.int64(693)}
+
+=== BESTRYAPEX  (2,782 rows)  2026-05-15 07:25:00 -> 2026-06-02 06:59:00
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'Station', 'QualityStatus', 'LiveQty', 'IsIssued', 'ProgressReject']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BIASPCR  (546 rows)  2026-05-15 07:44:48.730000 -> 2026-06-02 06:40:48.420000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'Angle', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BODYPLYPCR  (692 rows)  2026-05-15 07:36:07.130000 -> 2026-06-02 06:26:56.733000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionQuantityLengthCut', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'LocationId', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BeadPCR  (413 rows)  2026-05-15 08:13:26.363000 -> 2026-06-02 06:55:53.063000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'BCIDMove', 'Inche', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BeltEdgeFiller  (1,221 rows)  2026-05-15 07:10:10.057000 -> 2026-06-02 06:54:40.190000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BeltPCR  (3,728 rows)  2026-05-15 07:06:50.257000 -> 2026-06-02 06:55:05.960000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'Station', 'WindUp', 'Slitter', 'EdgeGum', 'QualityStatus', 'liveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== BeltTBR  (4,485 rows)  2026-05-15 07:34:58.040000 -> 2026-06-02 06:58:26.767000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'Station', 'WindUp', 'Slitter', 'EdgeGum', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== ChafferPCR  (1,086 rows)  2026-05-15 08:12:58.617000 -> 2026-06-02 01:30:21.943000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'QualityStatus', 'WindUp', 'LiveQty', 'NoOfStrip', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== ChafferTBR  (1,111 rows)  2026-05-15 10:25:12.663000 -> 2026-06-02 06:48:24.097000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'QualityStatus', 'WindUp', 'LiveQty', 'NoOfStrip', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== Doubling  (463 rows)  2026-05-15 08:39:57.160000 -> 2026-06-02 06:21:21.973000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== Duplex  (1,792 rows)  2026-05-15 07:45:45.193000 -> 2026-06-02 06:47:53.567000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'ManualAuto', 'QualityStatus', 'IsIssued', 'LiveQty']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== EBR  (740 rows)  2026-05-15 14:58:08.810000 -> 2026-06-01 23:44:29.837000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== EdgeGum  (366 rows)  2026-05-15 09:07:06.613000 -> 2026-06-01 21:52:09.777000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'QualityStatus', 'LiveQty', 'IsIssued', 'windupstatus', 'RevisionNo']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== FOURROLL  (1,631 rows)  2026-05-15 07:05:30.210000 -> 2026-06-02 06:47:43.127000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'Remark', 'Winder', 'LastRemark', 'PerMeterWeight', 'QualityStatus', 'LiveQty', 'IsIssued', 'RevisionNo', 'labDtandTime', 'labRemark']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== Fisher  (1,158 rows)  2026-05-15 08:14:05.790000 -> 2026-06-02 06:20:19.597000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'EbrStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== MM  (31,877 rows)  2026-05-15 07:00:39.220000 -> 2026-06-02 06:57:30.110000
+    cols: ['iD', 'machineName', 'machineCode', 'LotNo', 'orderID', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'MHECode', 'QRCodeSerialNo', 'QualityStatus', 'SyncStatus', 'batchWeight']
+    machines (5): ['Mixer270', 'Mixer270F', 'Mixer310F', 'Mixer431', 'Mixer432']
+    UOM: ['NUM']   qty sum: 509,589
+    distinct items: 279   top: {'\x14\x149': np.int64(939), '\x14\x14026': np.int64(900), '\x14\x141': np.int64(869), '\x14\x14184': np.int64(812), '\x14\x146': np.int64(782), '\x14\x1470': np.int64(683), '\x14\x144024': np.int64(676), '\x14\x144023': np.int64(651)}
+
+=== Quadraplex  (4,170 rows)  2026-05-15 07:20:40.323000 -> 2026-06-02 06:51:23.627000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== QuintoplexPCR  (2,481 rows)  2026-05-15 07:08:23.723000 -> 2026-06-02 06:59:52.717000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'ManualAuto', 'QualityStatus', 'LiveQty', 'IsIssued', 'RevisionNo', 'windupstatus']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== SuperAssembly  (1,499 rows)  2026-05-15 07:16:58.387000 -> 2026-06-02 06:40:56.807000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== TBMPCRStage1  (219,803 rows)  2026-05-15 07:00:03.457000 -> 2026-06-02 06:59:58.537000
+    cols: ['iD', 'machineName', 'machineCode', 'LotNo', 'orderID', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'QualityStatus', 'SyncStatus', 'ConsumeStatus', 'ConsumeDtandTime', 'bomRevNo']
+    machines (11): ['TBMPCR10Stage1', 'TBMPCR11Stage1', 'TBMPCR1Stage1', 'TBMPCR2Stage1', 'TBMPCR3Stage1', 'TBMPCR4Stage1', 'TBMPCR5Stage1', 'TBMPCR6Stage1', 'TBMPCR7Stage1', 'TBMPCR8Stage1', 'TBMPCR9Stage1']
+    UOM: ['NUM']   qty sum: 219,803
+    distinct items: 37   top: {'CAR 1513 XPC1 MSIL': np.int64(47706), 'CAR 1503 NEO MSIL': np.int64(20258), 'CAR 1402 XPC TATA': np.int64(18306), 'CAR 1995 ROYL KIA': np.int64(14812), 'CAR 2158 ROYL HYU': np.int64(11839), 'CAR 2476 SUP MM': np.int64(11060), 'CAR 2568 RAN HT2': np.int64(10801), 'CAR 2267 ROYL HYU': np.int64(8918)}
+
+=== TBMPCRStage2  (221,130 rows)  2026-05-15 07:00:50.190000 -> 2026-06-02 06:59:57.367000
+    cols: ['iD', 'machineName', 'machineCode', 'LotNo', 'orderID', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'QualityStatus', 'SyncStatus', 'bomRevNo']
+    machines (11): ['TBMPCR10Stage2', 'TBMPCR11Stage2', 'TBMPCR1Stage2', 'TBMPCR2Stage2', 'TBMPCR3Stage2', 'TBMPCR4Stage2', 'TBMPCR5Stage2', 'TBMPCR6Stage2', 'TBMPCR7Stage2', 'TBMPCR8Stage2', 'TBMPCR9Stage2']
+    UOM: ['NUM']   qty sum: 221,130
+    distinct items: 36   top: {'GT 1513 XPC1 MSIL': np.int64(47694), 'GT 1503 NEO MSIL': np.int64(20648), 'GT 1402 XPC TATA': np.int64(18455), 'GT 1995 ROYL KIA': np.int64(14808), 'GT 2158 ROYL HYU': np.int64(12013), 'GT 2476 SUP MM': np.int64(11054), 'GT 2568 HT2': np.int64(10797), 'GT 2267 ROYL HYU': np.int64(8914)}
+
+=== TBMTBRStage1  (58,900 rows)  2026-05-15 07:00:10.753000 -> 2026-06-02 06:53:37.873000
+    cols: ['iD', 'machineName', 'machineCode', 'LotNo', 'orderID', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'QualityStatus', 'SyncStatus', 'ConsumeStatus', 'ConsumeDtandTime', 'bomRevNo']
+    machines (9): ['TBMTBR1Stage1', 'TBMTBR2Stage1', 'TBMTBR3Stage1', 'TBMTBR4Stage1', 'TBMTBR5Stage1', 'TBMTBR6Stage1', 'TBMTBR7Stage1', 'TBMTBR8Stage1', 'TBMTBR9Stage1']
+    UOM: ['NUM']   qty sum: 58,900
+    distinct items: 42   top: {'GT 5007': np.int64(6822), 'GT 5096': np.int64(3878), 'GT 5025': np.int64(3810), 'GT 5026': np.int64(2914), 'GT 5015': np.int64(2876), 'GT 5078': np.int64(2640), 'GT 5070': np.int64(2422), 'GT 5076': np.int64(2306)}
+
+=== TBMTBRStage2  (58,827 rows)  2026-05-15 07:06:20.310000 -> 2026-06-02 06:56:12.267000
+    cols: ['iD', 'machineName', 'machineCode', 'LotNo', 'orderID', 'productionID', 'userID', 'itemCode', 'ItemName', 'quantity', 'UOM', 'dtandTime', 'QualityStatus', 'SyncStatus', 'bomRevNo']
+    machines (9): ['TBMTBR1Stage2', 'TBMTBR2Stage2', 'TBMTBR3Stage2', 'TBMTBR4Stage2', 'TBMTBR5Stage2', 'TBMTBR6Stage2', 'TBMTBR7Stage2', 'TBMTBR8Stage2', 'TBMTBR9Stage2']
+    UOM: ['NUM']   qty sum: 58,827
+    distinct items: 42   top: {'10.00 R 20 JUH5': np.int64(6817), 'GT 5096 - 11.00R20 JDC XD': np.int64(3876), '11.00R20JDE++': np.int64(3807), '11.00R20 JUH5': np.int64(2915), '10.00 R 20 JUH3+': np.int64(2875), 'GT 5078 - 295/80R22.5 JUX E': np.int64(2632), '8.25R20JDE++': np.int64(2412), 'GT 5076 - 295/90R20 JDE XF': np.int64(2309)}
+
+=== TBRBODYPLY  (809 rows)  2026-05-15 07:40:37.497000 -> 2026-06-02 06:56:58.563000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'LocationId', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== TBRIL  (1,509 rows)  2026-05-15 07:11:14.547000 -> 2026-06-02 03:17:52.540000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'EbrStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== TDA  (3,643 rows)  2026-05-15 07:13:11.933000 -> 2026-06-02 06:57:54.517000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== TRIPLEX  (2,378 rows)  2026-05-15 07:49:40.633000 -> 2026-06-02 06:51:29.530000
+    cols: ['TableID', 'MachineNo', 'MachineCode', 'ProductionID', 'ItemCode', 'ItemName', 'TotalQuantity', 'ScrapQuantity', 'ProductionQuantityLength', 'ProductionWidth', 'ProductionBarcode', 'PLCTime', 'mdatetime', 'Status', 'SyncTime', 'UserName', 'MHECode', 'windupstatus', 'QualityStatus', 'LiveQty', 'IsIssued']
+    machines (0): []
+    UOM: []   qty sum: nan
+    distinct items: 0   top: {}
+
+=== IPRODCONS lot-ID decode check (TBMPCRStage1) ===
+    cols: ['ID', 'machineName', 'machineCode', 'productionID', 'consumptionProductionID', 'consumptionItemCode', 'consumedQuantity', 'UOM', 'dtandTime', 'syncStatus']   rows: 1,033,631
+    producer prefixes: {'PCRIL': np.int64(219375), 'TRIPLEX': np.int64(218681), 'Fischer': np.int64(212985), 'BESTRYAPEX': np.int64(203526), 'PLYPCR': np.int64(142977), 'CTPAPEXS': np.int64(14727), 'QuintoPCRSW': np.int64(42)}
+    rows with parseable 14-digit timestamp: 97.9%
+    unparseable examples: ['0', '0', '0', '0', '0', '0', '0', '0', '0', '0']
+    consumed item prefixes: {'PBP': np.int64(360522), 'IL': np.int64(219747), 'SWRS': np.int64(219747), 'BA': np.int64(219747), 'BRTTL': np.int64(13868)}

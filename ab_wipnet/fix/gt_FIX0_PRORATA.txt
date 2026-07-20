@@ -1,0 +1,16 @@
+{
+ "tag": "FIX0_PRORATA",
+ "f5_seeded_gt": 4252.0,
+ "gt_built_total": 329504.0,
+ "first_new_gt_h": 35.82,
+ "gt_bank_negative_h": 16.0,
+ "gt_worst_deficit_72h": 2530.0,
+ "gt_worst_deficit_all": 33146.0,
+ "tbm_busy_h_first24": 0.0,
+ "tbm_idle_h_first24": 264.0,
+ "tbm_util_pct_first24": 0.0,
+ "tbm_busy_h_first48": 6.3,
+ "tbm_idle_h_first48": 521.7,
+ "tbm_util_pct_first48": 1.2,
+ "tbm_machines": 11
+}

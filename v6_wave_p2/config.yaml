@@ -1,0 +1,47 @@
+# Data source: "csv" reads from inputs/ folder, "db" reads from MySQL tables
+# (jkt_bom, jkt_routing, jkt_plan_in_schedule, etc. — see phases/db_loader.py)
+# Override with env var JK_DATA_SOURCE.
+data_source: db      # default: read inputs from MySQL, write outputs to MySQL
+
+db:
+  url: "mysql+pymysql://root:Dev112233@35.208.174.2/jkplanningV1"
+  # Override with env var JK_DB_URL if needed for security
+
+files:
+  bom:               "bom_updatedV7.csv"
+  routing:           "routing_updatedV36.csv"
+  plan:              "curing_schedule_june2026.csv"
+  # plan_params:     "plan_params.csv"   # DROPPED — horizon is derived from plan.startTime/endTime
+  itemtype_master:   "itemtype_master.csv"
+  aging_master:      "aging_masterV4.csv"
+  mpq:               "mpq_v3.csv"
+  buffer_master:     "buffer_master.csv"
+  mg_preference:     "mg_preference.csv"
+  belt_wire_mapping: "belt_wire_mapping.csv"
+  # NEW: plant's daily WIP snapshot (xlsx by default; switch to DB via data_source: db)
+  inventory:         "inventory_db_latest.csv"
+
+# Wave / horizon
+# pre_curing_buffer_h: SAFETY fallback between Building (Green Tyre) finish and
+#   curing start, used only when the Green-Tyre item has no min_aging in the
+#   aging_master.
+# global_max_lookback_h: safety ceiling for AEST (non-bottleneck items).
+# schedule_open_h: hours BEFORE the first curing slot that the plant's floor
+#   turns on. This is the new earliest-start anchor (replaces T0). 168 h = 7 days.
+# enforce_strict_horizon: if true, any lot whose scheduled_finish would exceed
+#   the planEndDate is reported as a PAST_HORIZON infeasibility (still placed,
+#   but flagged so the user sees what doesn't fit).
+pre_curing_buffer_h:     8
+global_max_lookback_h:   120
+schedule_open_h:         24
+enforce_strict_horizon:  true
+max_lot_duration_h:      8.0
+
+# FRC (Belt cutter) campaign rules
+frc_campaign_max_m:  8000
+frc_belt_lot_max_mm: 400000
+frc_belt_lot_min_mm: 200000
+frc_cooldown_min:    360
+frc_pad_to_floor:    true
+
+selected_skus: []

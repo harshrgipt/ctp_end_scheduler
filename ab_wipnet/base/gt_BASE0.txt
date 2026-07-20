@@ -1,0 +1,16 @@
+{
+ "tag": "BASE0",
+ "f5_seeded_gt": 4252.0,
+ "gt_built_total": 329069.0,
+ "first_new_gt_h": 35.24,
+ "gt_bank_negative_h": 16.0,
+ "gt_worst_deficit_72h": 2401.0,
+ "gt_worst_deficit_all": 33581.0,
+ "tbm_busy_h_first24": 0.0,
+ "tbm_idle_h_first24": 264.0,
+ "tbm_util_pct_first24": 0.0,
+ "tbm_busy_h_first48": 11.8,
+ "tbm_idle_h_first48": 516.2,
+ "tbm_util_pct_first48": 2.2,
+ "tbm_machines": 11
+}

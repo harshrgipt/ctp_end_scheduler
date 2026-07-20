@@ -1,0 +1,20 @@
+{
+ "tag": "FIX0_PRORATA",
+ "makespan_d": 32.92,
+ "pct_30d": 94.83,
+ "pct_35d": 100.0,
+ "bld_peak_h": 607.3,
+ "bld_min_h": 428.8,
+ "bld_spread_pts": 24.8,
+ "bld_total_h": 5581.2,
+ "bld_changeovers": 530,
+ "items_split_over_machines": 11,
+ "avg_machines_per_item": 1.72,
+ "lots_dead_pct": 30.1,
+ "negative_gap_edges": 0,
+ "lots_incomplete_material": 0,
+ "starve_median_h": 55.8,
+ "starve_max_h": 76.7,
+ "starve_over120_h": 0.0,
+ "presses_over_30d": 54
+}

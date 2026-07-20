@@ -1,0 +1,20 @@
+{
+ "tag": "FIX24_CHRONO",
+ "makespan_d": 31.65,
+ "pct_30d": 97.79,
+ "pct_35d": 100.0,
+ "bld_peak_h": 597.3,
+ "bld_min_h": 441.2,
+ "bld_spread_pts": 21.7,
+ "bld_total_h": 5581.2,
+ "bld_changeovers": 531,
+ "items_split_over_machines": 10,
+ "avg_machines_per_item": 1.69,
+ "lots_dead_pct": 16.0,
+ "negative_gap_edges": 0,
+ "lots_incomplete_material": 0,
+ "starve_median_h": 24.0,
+ "starve_max_h": 48.0,
+ "starve_over120_h": 0.0,
+ "presses_over_30d": 53
+}

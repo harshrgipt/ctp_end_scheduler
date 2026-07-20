@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60" role="img" aria-label="JK Tyre">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"  stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <!-- diagonal brand slash inspired by the JK Tyre mark -->
+  <g transform="translate(6 8)">
+    <polygon points="0,38 14,38 30,0 16,0" fill="url(#g)"/>
+    <polygon points="20,38 32,38 44,12 32,12" fill="url(#g)" opacity="0.55"/>
+  </g>
+  <!-- wordmark -->
+  <g font-family="Inter, system-ui, sans-serif" fill="#e2e8f0">
+    <text x="62" y="32" font-size="22" font-weight="800" letter-spacing="1.5">JK TYRE</text>
+    <text x="62" y="48" font-size="9" font-weight="500" letter-spacing="3.6" fill="#94a3b8">PRODUCTION SCHEDULER</text>
+  </g>
+</svg>

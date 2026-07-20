@@ -1,0 +1,160 @@
+# CTP (PCR) scheduler — self-contained, file-based config.
+# All paths resolve relative to this file's folder (the ctp_scheduler/ project root).
+
+# All inputs sourced from the ctp_inputfiles folder (sibling of ctp_scheduler/).
+inputs:
+  drum:               "../ctp_inputfiles/CTP_PCR_Curing_Schedule_2026-07-03 (1).xlsx"   # 2026-07-10: replaces the earlier "…-03 1 (1).xlsx" (wrong file)
+  bom:                "../ctp_inputfiles/jkt_bom_pcr 13 (1).xlsx"          # updated 2026-07-10 (zero-qty rows 2,921 -> 2,694)
+  routing:            "../ctp_inputfiles/jkt_routing_pcr 14.xlsx"          # updated 2026-07-10. NB: PLY CUTTER still lists ONLY "1103";
+                                                                          # the plant's 2nd ply cutter (1104 "Fischer") is still missing.
+  aging:              "../ctp_inputfiles/jkt_aging_master_pcr.csv"
+  itemtype:           "../ctp_inputfiles/jkt_itemType_master_pcr.csv"
+  buffer:             "../ctp_inputfiles/jkt_buffer_master_pcr.csv"
+  mpq:                "../ctp_inputfiles/MOQ (3).xlsx"                      # min-only; unused under produce_to_demand
+  transfer:                                                                # IGNORED - transfer time always comes from routing.transfer_time_min
+  changeover_matrix:  "../ctp_inputfiles/jkt_changeover_matrix_combined (1).xlsx"  # xlsx
+  opening_wip:        "../ctp_inputfiles/opening_wip.csv"                  # as-of 2026-06-01 07:00, 15-day lookback (build_wip_ctp.py)
+
+# ===========================================================================
+# PLANT-CONFIRMED MACHINE OVERRIDES (user, 2026-07-10).
+# The routing is authoritative for RATES, transfer time and efficiency — but not for
+# machine LISTS. PLY CUTTER lists only "1103"; the plant runs TWO PCR ply cutters,
+# 1103 and 1104. Declared here (not by editing the routing master) so it is auditable.
+#   PLY CUTTER: 15 CUTS/MIN == 15 NOS/MIN per machine. A tyre needs 2 plies, so one
+#   cutter delivers 7.5 tyres/min and two deliver 15 tyres/min.
+# Applied in pipeline._apply_machine_overrides().
+machine_overrides:
+  PLY CUTTER: ['"1103"', '"1104"']
+
+# ===========================================================================
+# ROUTING IS AUTHORITATIVE. Do not re-introduce flat defaults for these:
+#   transfer time -> routing `transfer_time_min` (per routed_product; 98% populated:
+#                    GT 90 min, Tread 15, Bead Apex 7, Master Compound 4 ...).
+#                    Built by io_utils.read_transfer_from_routing(), keyed by ITEM CODE.
+#                    phases 2/4/5/6 must ALL key by item_code or phase6 reports
+#                    phantom silent_C2 breaks.
+#   efficiency    -> routing `efficiency` (100% populated at 0.96). Used by
+#                    phase2._dur_h via routing_idx meta. `efficiency_override` below is
+#                    only a FALLBACK for rows where the routing has no usable value.
+#
+# PLANT-CONFIRMED RATE OVERRIDES (in phase2_lot_sizing.py — keep them):
+#   BEAD APEXING / BEAD WINDING = 15 NOS/min  (`_OP_NOS_PER_MIN`)
+#   BELT CUTTER: 1 cut = 1 tyre = 2 belts     (`_PIECES_PER_CUT`) -> verified: the
+#                schedule yields exactly 15.00 cuts/min and 1.96 belts per tyre.
+# ===========================================================================
+
+outputs_dir:  outputs
+outputs2_dir: outputs2
+
+mode:
+  enforce_commit_test:   false
+  enforce_strict_horizon: false
+  drum_immutable:        true
+
+# FULL PLANT — all SKUs (slice OFF).
+slice:
+  enabled: false
+  max_skus: 100000
+  one_wave_only: false
+  only_skus:
+
+timezone: Asia/Kolkata
+plant_day_start_hour: 7
+wave_duration_days: 3
+
+# v6 config.yaml:34
+pre_curing_buffer_h: 8
+
+# ---- PLACEMENT: v6_wave_p2 phase5_forward_placement_v2, no deviations ----------------
+# Every lot is targeted at its phase-4 AEST (= LST - planning_window). There are no
+# ALAP/ASAP policy switches: v6 has none, so neither does this.
+#
+# v6 config.yaml:36  schedule_open_h: 24  (the 168 in code is only a cfg.get fallback)
+schedule_open_lead_h: 24.0
+# v6 config.yaml:35  global_max_lookback_h: 120   (the 168 in code is only a cfg.get fallback)
+global_max_lookback_h: 120
+# v6 phase5_v2:918  UPSTREAM_LEAD_H comes from env JK_UPSTREAM_LEAD_H (v6 default 0 = off)
+
+# NOTE (diagnostic only, no logic impact): `unplaced` and `fulfillment_tyres` measure lots
+# PLACED and tyres BUILT — not tyres a press can actually cure. The KPI block additionally
+# reports pct_curable / presses_not_fed, and phase5_unfulfilled_blocks.csv names every press
+# that cannot run. Audit any past run with:  python check_executable.py <run_dir>
+
+# v6 has no `produce_to_demand`; it floors every lot to the MPQ minimum
+# (phase2:564-570). User instruction: use `MOQ (3).xlsx`, MIN ONLY — CTP has no max MPQ,
+# so there is no MHE split and `n_subs = n_dur` (duration cap only).
+produce_to_demand: false
+# v6 HAS NO FEFO (grep fefo over v6_wave_p2/phases -> 0 hits). v6 logs aging per raw DAG
+# edge (TOO_FRESH at v6:1301, EXPIRED at v6:1306), write-only, never fed back into
+# placement, and never drops a lot for aging (its only lot removal is WIP coverage, v6:472).
+# Set false to match v6 exactly. NOTE: the OVER_AGED count will rise sharply, because phase3
+# pairs each consumer to ONE producer lot by block membership, not FEFO -- the exact artifact
+# that made a shared bead lot look over-aged. Placement is unaffected either way: the ledger
+# is written AFTER every lot is placed (phase5:466 vs :583).
+fefo_matching: false
+
+max_lot_duration_h: 8.0
+
+# ---- GREEN TYRE AGING — v6's AGE_OVERRIDE_H --------------------------------------
+# v6 phase5_forward_placement_v2.py:869-882:
+#     AGE_OVERRIDE_H = {"GREEN TYRES": (0.0, 72.0), "CARCASS": (0.0, 24.0)}
+# User instruction 2026-07-10: use v6's values for the green tyre. This SUPERSEDES the
+# "15 min .. 1 day" row of the plant aging image for GREEN_TYRE only; every other row of
+# `aging_fallback_h` below still stands.
+green_tyre_cure_by_h: 72.0
+green_tyre_min_age_h: 0.0
+# FALLBACK ONLY. The routing's own `efficiency` (0.96) is used for every routed_product;
+# this value applies only where the routing has no usable efficiency.
+efficiency_override: 1.0
+
+changeover_min:
+  default: 15.0
+  mixing: 2.0
+  4 Roll Calender: 44.0
+  Roller Head Calender: 25.5
+  Triplex Extruder: 22.5
+  Quintoplex Extruder: 23.71
+  Ply Cutter: 6.0
+  Belt Cutter: 6.0
+  Building: 0.0
+  Carcass Building (1st Stage): 0.0
+
+# ---- PLANT AGING TABLE (image (3).png, PCR column) ----------------------------------
+# [min_h, max_h] per item type. FALLBACK ONLY: used where jkt_aging_master_pcr.csv has no
+# value for a code. The per-ItemCode master always wins where it carries data.
+# Applied in common.build_aging_map() via phase0.
+#   GREEN_TYRE  15 min .. 1 day    TREAD       2 h .. 3 days
+#   SIDEWALL     2 h  .. 3 days    INNERLINER  6 h .. 3 days
+#   BELT             .. 1 day      PLY             .. 1 day
+#   BEAD_APEX        .. 3 days     CAPSTRIP        .. 1 day
+#   CHAFFER          .. 1 day      FINAL/MASTER COMPOUND: blank -> master value stands
+# NOTE the table's footnote "Silica tread 1 day / Carbon tread 3 days" cannot be applied
+# from item_type alone — Tread is left at 3 days. Needs a per-compound silica/carbon flag.
+aging_fallback_h:
+  # GREEN_TYRE is set by green_tyre_min_age_h / green_tyre_cure_by_h above (v6 0.0/72.0);
+  # phase0 pins it there and never reads this table for it.
+  Tread:        [2.0, 72.0]
+  SideWall:     [2.0, 72.0]
+  Inner Liner:  [6.0, 72.0]
+  Steel Belt:   [0.0, 24.0]
+  Ply:          [0.0, 24.0]
+  Bead Apex:    [0.0, 72.0]
+  Cap Strip:    [0.0, 24.0]
+  Chaffer:      [0.0, 24.0]
+
+# Per-ItemCode aging master is authoritative; these type ceilings only tighten it.
+planning_max_aging_h:
+  MASTER COMPOUND: 360.0
+  FINAL COMPOUND: 120.0
+  CALANDARED ROLL: 72.0
+  Inner Liner: 72.0
+  Tread: 72.0
+  SideWall: 72.0
+  Steel Belt: 24.0
+  Ply: 24.0
+  Bead Apex: 72.0
+  Cap Strip: 24.0
+
+
+# Phase 1c MRP netting: max-aging window default (hours) for items missing an aging entry.
+mrp_default_max_aging_h: 72

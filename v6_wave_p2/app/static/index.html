@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JK Tyre Production Scheduler — V1</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- =================================================================== -->
+<!-- HEADER                                                              -->
+<!-- =================================================================== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-text">
+      <h1>Production Scheduler</h1>
+      <span class="brand-sub">V1 &middot; Banmore Tyre Plant</span>
+    </div>
+  </div>
+  <div class="topbar-meta">
+    <span class="meta-item" id="health-pill">CHECKING ENGINE&hellip;</span>
+    <span class="meta-item" id="datasource-pill">DATA SOURCE: &mdash;</span>
+  </div>
+</header>
+
+<!-- =================================================================== -->
+<!-- PLAN OVERVIEW                                                       -->
+<!-- =================================================================== -->
+<section class="card">
+  <div class="card-head">
+    <h2>Plan Overview</h2>
+    <div class="card-meta" id="plan-meta">
+      <span class="metric"><span class="metric-label">SKUs</span><span class="metric-value" id="m-skus">—</span></span>
+      <span class="metric"><span class="metric-label">Total Tyres</span><span class="metric-value" id="m-tyres">—</span></span>
+      <span class="metric"><span class="metric-label">Rows</span><span class="metric-value" id="m-rows">—</span></span>
+      <span class="metric"><span class="metric-label">Date Range</span><span class="metric-value" id="m-range">—</span></span>
+    </div>
+  </div>
+
+  <div class="filters">
+    <div class="filter-group">
+      <label for="f-sku">SKU</label>
+      <input type="text" id="f-sku" placeholder="Type to search SKU…" autocomplete="off" list="sku-list"/>
+      <datalist id="sku-list"></datalist>
+    </div>
+    <div class="filter-group">
+      <label for="f-shift">Shift</label>
+      <select id="f-shift"><option value="">All</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="f-from">From</label>
+      <input type="date" id="f-from"/>
+    </div>
+    <div class="filter-group">
+      <label for="f-to">To</label>
+      <input type="date" id="f-to"/>
+    </div>
+    <div class="filter-group filter-actions">
+      <button class="btn btn-secondary" id="btn-refresh">Apply Filters</button>
+      <button class="btn btn-ghost"    id="btn-reset">Reset</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table" id="plan-table">
+      <thead>
+        <tr>
+          <th>Date</th><th>Shift</th><th>SKU Code</th><th>Description</th>
+          <th class="right">Qty</th><th>Start</th><th>End</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="7" class="empty">Loading plan…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- GENERATE                                                            -->
+<!-- =================================================================== -->
+<section class="card hero-card">
+  <div class="hero-left">
+    <h2>Generate End-to-End Schedule</h2>
+  </div>
+  <div class="hero-right">
+    <button class="btn btn-primary btn-xl" id="btn-generate">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
+        <polygon points="5 3 19 12 5 21 5 3"/>
+      </svg>
+      <span>GENERATE END-TO-END SCHEDULE</span>
+    </button>
+  </div>
+</section>
+
+<!-- =================================================================== -->
+<!-- PROGRESS  (simple spinner — no phase list, no logs)                  -->
+<!-- =================================================================== -->
+<section class="card progress-simple" id="progress-card" style="display:none;">
+  <div class="spinner" aria-hidden="true"></div>
+  <div class="progress-text">
+    <h2 id="progress-title">Generating Schedule&hellip;</h2>
+    <p id="progress-sub">This may take several minutes. Please keep this window open.</p>
+  </div>
+  <span class="card-status" id="overall-status">Running</span>
+  <!-- Hidden sinks so the existing JS keeps working without errors -->
+  <ul id="phase-list" hidden></ul>
+  <pre id="log-output" hidden></pre>
+</section>
+
+<!-- =================================================================== -->
+<!-- DOWNLOADS                                                           -->
+<!-- =================================================================== -->
+<section class="card" id="download-card" style="display:none;">
+  <div class="card-head"><h2>Download Results</h2></div>
+  <div class="download-grid">
+    <a class="download-tile" href="/api/download/floor">
+      <div class="dl-icon">&#128203;</div>
+      <div class="dl-meta"><strong>Floor Schedule</strong><span>CSV &middot; shift-wise plant-floor schedule</span></div>
+    </a>
+    <a class="download-tile" href="/api/download/dag_edges">
+      <div class="dl-icon">&#128230;</div>
+      <div class="dl-meta"><strong>DAG Edges</strong><span>ZIP &middot; phase 3 producer/consumer graph</span></div>
+    </a>
+    <a class="download-tile" href="/api/download/curing">
+      <div class="dl-icon">&#128293;</div>
+      <div class="dl-meta"><strong>Revised Curing Schedule</strong><span>CSV &middot; curing re-timed against Building completion</span></div>
+    </a>
+  </div>
+</section>
+
+<footer class="footer">
+  <span>© JK Tyre · Banmore Plant · Production Scheduling System</span>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

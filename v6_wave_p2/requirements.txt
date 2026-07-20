@@ -1,0 +1,17 @@
+# V6_wave scheduler + dashboard runtime
+pandas>=1.5,<2.3
+numpy>=1.23,<2.1
+PyYAML>=6.0
+openpyxl>=3.1
+SQLAlchemy>=2.0
+PyMySQL>=1.1
+xlsxwriter>=3.0
+
+# WIP fetcher needs to call plant API
+requests>=2.31
+
+# Dashboard
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.6
+websockets>=12.0

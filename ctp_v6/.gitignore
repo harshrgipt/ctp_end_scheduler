@@ -1,0 +1,16 @@
+# NOTE: inputs/, outputs/ and outputs2/ are DERIVED — `python adapt_inputs.py` and
+# `python run_pipeline.py` rebuild them from ctp_inputfiles/. They are committed anyway so
+# the folder can be reviewed without running anything. If the repo gets too heavy, uncomment:
+#
+# inputs/
+# outputs/
+# outputs2/
+
+# Excel lock files
+~$*
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store

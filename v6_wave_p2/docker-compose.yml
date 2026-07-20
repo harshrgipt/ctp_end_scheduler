@@ -1,0 +1,16 @@
+# =====================================================================
+# JK Tyre Scheduler — Docker Compose
+# Build & launch:  docker compose up --build
+# No .env required — DB credentials are baked into the image (config.yaml).
+# =====================================================================
+services:
+  scheduler:
+    build: .
+    image: v6wave-scheduler:latest
+    container_name: jk-scheduler-ui
+    ports:
+      - "8000:8000"          # FastAPI dashboard
+    volumes:
+      - ./outputs:/app/outputs    # persist outputs for inspection
+      - ./outputs2:/app/outputs2
+    restart: unless-stopped

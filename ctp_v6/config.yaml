@@ -1,0 +1,320 @@
+# ctp_v6 -- CTP (PCR) scheduler running the v6_wave_p2 algorithm, unmodified.
+#
+# The `phases/*.py` files are BYTE-IDENTICAL copies of v6_wave_p2/phases/*.py.
+# This config mirrors v6_wave_p2/config.yaml exactly. Every v6 tuning value below is
+# v6's OWN config value -- never the `cfg.get(key, default)` fallback found in its code
+# (those fallbacks are 168/168/72 and are NOT what v6 runs with).
+#
+# CTP-specific facts live in MEMORY.md. Read it before changing anything here.
+
+# ---------------------------------------------------------------- data source
+# v6 defaults to `db`. CTP has no DB; everything is file-based.
+data_source: csv
+
+# ------------------------------------------------- v6 INPUTS (written by adapt_inputs.py)
+# These are the files v6's phases actually open, with v6's own names. They are GENERATED
+# from the CTP masters listed under `ctp_files` below -- run `python adapt_inputs.py` first.
+files:
+  bom:               "bom.csv"
+  routing:           "routing.csv"
+  plan:              "plan.csv"
+  itemtype_master:   "itemtype_master.csv"
+  aging_master:      "aging_master.csv"
+  mpq:               "mpq.csv"
+  buffer_master:     "buffer_master.csv"
+  inventory:         "inventory.csv"
+  # mg_preference    -- NOT PROVIDED. MG excluded by user instruction (phase1a is not run).
+  # belt_wire_mapping-- NOT PROVIDED. CTP has no belt-wire campaign data, so v6's
+  #                    `size_wire_campaigns_per_wave` never fires and every belt lot is
+  #                    sized by the ordinary wave-aware sizer. This is v6's own graceful
+  #                    fallback (`belt_to_wire = {}`), not a change.
+
+# ------------------------------------------------------------- CTP SOURCE MASTERS
+# Bundled inside this folder, so the project is SELF-CONTAINED and runs on any machine.
+# Path is resolved relative to this config file, never to the current working directory.
+ctp_inputs_dir: "ctp_inputfiles"
+ctp_files:
+  bom:                "jkt_bom_pcr 15.xlsx"
+  routing:            "jkt_routing_pcr 17.xlsx"
+  plan:               "CTP_PCR_Curing_Schedule_2026-07-03 (1).xlsx"
+  itemtype:           "jkt_itemType_master_pcr.csv"
+  aging:              "jkt_aging_master_pcr.csv"
+  mpq:                "MOQ (3).xlsx"
+  buffer:             "jkt_buffer_master_pcr.csv"
+  inventory:          "opening_wip.csv"
+  changeover_matrix:  "jkt_changeover_matrix_combined (1).xlsx"   # CTP-ONLY -- see MEMORY.md
+
+# ================================================================================
+# v6 TUNING -- every value below is copied from v6_wave_p2/config.yaml. Do not "fix".
+# ================================================================================
+
+# pre_curing_buffer_h: safety fallback between Green-Tyre finish and curing start,
+#   used only when the green tyre has no min_aging in the aging master.
+# global_max_lookback_h: safety ceiling for AEST (non-bottleneck items).
+# schedule_open_h: hours BEFORE the first curing slot that the plant's floor opens.
+# enforce_strict_horizon: a lot finishing past planEndDate is flagged PAST_HORIZON
+#   (still placed).
+pre_curing_buffer_h:     8
+global_max_lookback_h:   120
+schedule_open_h:         24
+enforce_strict_horizon:  true
+max_lot_duration_h:      8.0
+
+# FRC (belt cutter) campaign rules. Kept at v6's values for fidelity. INERT on CTP:
+# without belt_wire_mapping.csv, `belt_to_wire` is empty and no campaign is ever built.
+frc_campaign_max_m:  8000
+frc_belt_lot_max_mm: 400000
+frc_belt_lot_min_mm: 200000
+frc_cooldown_min:    360
+frc_pad_to_floor:    true
+
+selected_skus: []
+
+# ================================================================================
+# ROUTING RATE OVERRIDES -- USER/PLANT-CONFIRMED. Where the routing's rate is on the
+# WRONG BASIS (machine INPUT) and the demand is on another (machine OUTPUT).
+# ================================================================================
+#
+# --- CAP PLY SLITTER (machines 701, 702) -----------------------------------------
+# PLANT-CONFIRMED 2026-07-13:
+#     Cap strip slitter 1 :  33 MPM  x  12 bobbins
+#     Cap strip slitter 2 :  60 MPM  x  16 bobbins
+#     Bobbin change       :  18 min each, 4-5 times per 8 h shift
+#
+# THE BUG THIS FIXES. The routing states `60 M/MIN` and v6 divides the STRIP demand by it:
+#     13,513,491 m / 60 / 0.96  =  3,910 machine-hours  ->  272% of a 720 h month
+# That is a PHANTOM BOTTLENECK. It made the slitter the plant's #1 constraint, pushed
+# 1,116 lots (17.2%) past the horizon, and dragged a JUNE plan out to 25 AUGUST — 752 green
+# tyres were late purely because they were waiting for cap strip that does not exist.
+#
+# The 60 was never the strip rate. It is the WEB (mother-roll) speed. The machine slits the
+# web into MANY strips at once and winds them onto BOBBINS in parallel:
+#     strip output = MPM x bobbins
+#         slitter 1 :  33 x 12  =   396 m/min
+#         slitter 2 :  60 x 16  =   960 m/min
+#
+# AVAILABILITY. A bobbin change is 18 min and happens up to 5 times per 8 h (480 min) shift:
+#     (480 - 5 x 18) / 480 = 0.8125     <- worst case; 4 changes gives 0.85
+# Folded into `efficiency` (which is what efficiency is for):  0.96 x 0.8125 = 0.78
+#
+# !! WE USE 396 -- THE **SLOWER** MACHINE -- FOR BOTH. THIS IS DELIBERATE AND CONSERVATIVE.
+#    v6 holds ONE proc_time per routed_product; it CANNOT give 701 and 702 different rates,
+#    and they differ by 2.4x. Using the FASTER rate for both would promise capacity the plant
+#    does not have. Using the slower rate for both never over-promises.
+#    Cost: slitter 2's extra capacity is not modelled, so the plan is pessimistic.
+#      conservative (396 both) :   729 machine-h  ->  51% per machine   <- what we use
+#      true (396 + 960)        :   capacity 45.7M m vs demand 13.5M     ->  29.6%
+#    Either way it is NOT a bottleneck. See MEMORY.md if per-machine rates are ever needed.
+routing_overrides:
+  "CAP PLY SLITTER":
+    proc_time:     396        # 33 MPM x 12 bobbins -- the SLOWER slitter. Conservative.
+    proc_time_UOM: "M/MIN"
+    efficiency:    0.78       # 0.96 machine eff  x  0.8125 bobbin-change availability
+
+# ================================================================================
+# PIECES PER CUT -- USER-CONFIRMED. What ONE cut of a cutter actually produces.
+# ================================================================================
+# USER 2026-07-13: "cuts/min is nos/min ... 15 cut/min that is tyres/min. 1 cut gives us
+#                   b1 and b2 required for 1 tyre."
+#
+# v6 has NO `CUTS/MIN` branch at all. It fell through to the generic `endswith("/MIN")`
+# rule -> `qty / proc_time`, which SILENTLY assumes 1 cut = 1 piece.
+#
+# That is right for the PLY CUTTER (1 cut = 1 ply) and WRONG for the BELT CUTTER, where a
+# single cut yields BOTH belt plies (B1 + B2) for one tyre. The demand is raised in NOS of
+# belt ply (2.000/tyre), so the cut count is qty / 2.
+#
+# Wrong (v6, 1 cut = 1 ply): 733,804 / 15 / 0.96 = 849 h on ONE machine with 720  -> 118%
+# Right (1 cut = 2 plies)  : 366,902 / 15 / 0.96 = 425 h                          ->  59%
+pieces_per_cut:
+  BELT CUTTER: 2      # 1 cut = 1 tyre = B1 + B2. USER-CONFIRMED.
+  # PLY CUTTER: 1     # default. 1 cut = 1 ply. Do not list; 1 is the default.
+
+# ================================================================================
+# AGING FALLBACK BY ITEMTYPE -- from the plant's own table (ctp_inputfiles/aging_table_pcr.png)
+# ================================================================================
+# The per-ITEM `jkt_aging_master_pcr.csv` ALWAYS WINS. This is a FALLBACK, used only for an
+# item that master does not carry — instead of silently taking v6's generic (0 h, 72 h).
+#
+# That default was doing real damage: `CAP 66 - CAPSTRIP` (61% of net demand) has NO row in
+# the aging master, so phase2 sized its lots believing max_aging = 72 h. Its real shelf life
+# is 24 h. Cap strip is a bare 10 mm tacky ribbon on an open bobbin — it loses building tack
+# fast in Chennai ambient. A 3x-too-long shelf life means the scheduler builds it far too
+# early and it arrives at the TBM dead.
+#
+# PCR column, transcribed EXACTLY from the plant table. Blank = not stated -> we do NOT invent
+# one; the item keeps v6's default for that side.
+#   GREEN_TYRE  15 min / 1 day      TREAD     2 h / 3 days     SIDEWALL   2 h / 3 days
+#   BELT        -    / 1 day        PLY       -   / 1 day      INNERLINER 6 h / 3 days
+#   BEAD_APEX   -    / 3 days       CAPSTRIP  -   / 1 day      CHAFFER    -   / 1 day
+#   FINAL_COMPOUND / MASTER_COMPOUND: blank -- the master carries these; do not override.
+#
+# NOTE the table's own footnote: "Silica tread 1 day / Carbon tread 3 days". We CANNOT apply
+# that from item_type alone — there is no silica/carbon flag anywhere in the masters — so
+# Tread is left at 3 days. THIS IS AN OPEN QUESTION FOR THE PLANT.
+aging_fallback_by_itemtype:
+  "Green Tyres":            {min_h: 0.25, max_h: 24.0}
+  "Tread":                  {min_h: 2.0,  max_h: 72.0}
+  "SideWall":               {min_h: 2.0,  max_h: 72.0}
+  "Steel Belt":             {max_h: 24.0}
+  "Steel Belt Edge Strip":  {max_h: 24.0}
+  "Ply":                    {max_h: 24.0}
+  "Inner Liner":            {min_h: 6.0,  max_h: 72.0}
+  "Bead Apex":              {max_h: 72.0}
+  "Apex":                   {max_h: 72.0}
+  "Cap Strip":              {max_h: 24.0}    # <- fixes CAP 66 - CAPSTRIP (61% of net demand)
+
+  # !! `Capstrip Mother Roll` had NO aging row ANYWHERE, and that was catastrophic.
+  # phase5:886 `DEFAULT_MAX_AGE_H = 365 * 24.0` -> an item with no row inherits a
+  # *** 365-DAY (8,760 h) *** shelf life. phase2 gave the same item 72 h. The two phases
+  # disagreed about one item by 121x.
+  # The 8,760 h then DISABLED the safety brake in `resync_short_life_components`
+  # (phase5:2100, `_pred_cap = predecessor_finish + predecessor_max_age`), which is the only
+  # thing that holds a lot back from being ratcheted forward. 1,376 other lots WERE held by
+  # that guard; cap strip never was — so it smeared 500 h and finished 12 July.
+  # An ABSENT ROW is the same class of bug as a BLANK CELL. See the present-but-blank rule.
+  # USER-CONFIRMED 2026-07-13: "CAP 66-MOTHERROLL — aging 0 to max 24 hr".
+  # (I had guessed 72 h from "it is a big interleaved roll". WRONG. The plant says 24 h —
+  #  the same shelf life as the cap strip slit from it. Do not re-guess this.)
+  "Capstrip Mother Roll":   {min_h: 0.0, max_h: 24.0}    # PLANT-CONFIRMED
+  "Chaffer":                {max_h: 24.0}
+  "SLITTED MATERIAL":       {max_h: 24.0}
+  "PRE CUT ROLL MATERIAL":  {max_h: 24.0}
+
+# ================================================================================
+# EXCLUDED ITEMS -- no process data exists for these, so they CANNOT be scheduled
+# ================================================================================
+# USER INSTRUCTION 2026-07-13: "remove those, we don't have the data for those from the
+# plant, do not consider those".
+#
+# These routed_products have NO proc_time and NO proc_time_UOM in `jkt_routing_pcr 17.xlsx`
+# (and mostly no machine either). An operation with no cycle time cannot be scheduled, and
+# NO VALUE HAS BEEN INVENTED.
+#
+# USER DECISION 2026-07-13: "skip the ITEM only, NOT the full SKU demand."
+#
+# ONLY the broken ITEM is removed from the routing. THE SKU STAYS IN THE PLAN, and all its
+# OTHER components are scheduled normally. Example: SKU 1325225518111HRHB0 has 199 BOM rows;
+# exactly ONE is broken (`GT 2568 HT2` has no proc_time). The other 198 -- tread, belt, ply,
+# bead, cap strip, compound -- are perfectly good and WILL be scheduled.
+#
+# !! WHAT THIS MEANS, AND IT MUST NEVER BE HIDDEN:
+#    The curing plan still cures those tyres, and every component gets made -- but the GREEN
+#    TYRE itself is never built, because no cycle time exists for it. The plant would make all
+#    the parts and never assemble them.
+#    THIS IS REPORTED LOUDLY on every run (adapt_inputs, and again in the schedule report).
+#    It is a KNOWN, DECLARED hole -- not a silent one. That is the whole difference.
+#
+# To close it: fill proc_time / proc_time_UOM / machines in the routing master and delete the
+# entry here. `GT 2568 HT2` is ONE NUMBER away -- its machine ("3409") is already there.
+excluded_items:
+  - "GT 2568 HT2"      # Green Tyres, BUILDING -- SKU 1325225518111HRHB0, 19,036 tyres.
+                       #   Machine "3409" IS present. ONLY proc_time is missing.
+                       #   (peer green tyres: 39.5-82 SEC, median 65)
+  - "GT 1482 UHL"      # Green Tyres, BUILDING -- SKU 1325214812074TUHL0, 14,670 tyres.
+                       #   No proc_time AND no machine.
+  - "TCA313"           # FINAL COMPOUND, FINAL MIXING -- SKU 1325225518111HRAT0, 1,980 tyres.
+                       #   No proc_time, no machine, no batch_size.
+
+# ================================================================================
+# ITEMTYPE GAP FILLS -- items that are PRODUCED but have no row in the itemtype master
+# ================================================================================
+# v6 keys MPQ floors, aging, planning_max_aging, AGE_OVERRIDE_H and the MASTER COMPOUND
+# skip on the RAW ItemType string, and it builds its map from master rows ONLY -- it
+# never canonicalises and never guesses from a code prefix. An item with no row is
+# silently untyped, and EVERY one of those rules quietly fails to fire on it.
+#
+# These are USER-CONFIRMED, not derived. Each one is written into inputs/itemtype_master.csv
+# by adapt_inputs.py and reported on every run.
+#
+# NOTE: the 226 green tyres are NOT listed here -- they are derived DETERMINISTICALLY from
+# the routing (department == BUILDING). See adapt_inputs.itemtype().
+# !! THESE WIN OVER THE ITEMTYPE MASTER. They are the user's own confirmations, and the
+#    master is KNOWN to be wrong on at least one of them (see CAP30). Every override that
+#    actually contradicts the master is printed LOUDLY on every run, so it can never rot.
+#
+# Everything NOT listed here is filled automatically from `bom.child_description`, which IS
+# the ItemType column (it agrees with the master on 99.66% of the 1,476 codes they share).
+# See adapt_inputs.itemtype().
+itemtype_overrides:
+  # ---- USER-CONFIRMED 2026-07-13 -------------------------------------------------------
+  "CAP 66 - CAPSTRIP": "Cap Strip"    # "cap 66 capstrip is capstrip".
+                                      # 61% of net demand (15.7M m, 42.9 m/tyre) and it had NO
+                                      # master row -> config's `Cap Strip: 24.0` aging policy
+                                      # never fired; the item silently inherited v6's 72 h
+                                      # default = 3x its real shelf life.
+
+  "CAP30": "Cap Strip"                # !! THE MASTER IS WRONG HERE. It says CALANDARED ROLL.
+                                      # USER: "CAP30 : Capstrip (in SMART mentioned as
+                                      # calandered roll which is not correct)".
+                                      # This override BEATS the master. Corroborated by the
+                                      # BOM: `CAP30 - CAPSTRIP` -> child_description "Cap Strip".
+
+  "TRD 1825 UXT":     "Tread"
+  "TRD 1776 RAN HPE": "Tread"
+  "SWRS63":           "SideWall"
+  "IL097":            "Inner Liner"
+  "BA16006":          "Bead Apex"
+
+  # v6 SKIPS MASTER COMPOUND in phase2 ("assumed available - never produced"). While these
+  # were untyped, `mc_skip` never fired and they were generating REAL PRODUCTION LOTS on the
+  # master mixers - on top of 49 TONNES of them already sitting in opening WIP.
+  "MT871":  "MASTER COMPOUND"
+  "MT872":  "MASTER COMPOUND"
+  "MT1511": "MASTER COMPOUND"         # not in the user's list, but same 145/145 MT#### rule
+  "MT1512": "MASTER COMPOUND"
+
+# ================================================================================
+# CTP CHANGEOVER MATRIX -- machine-id -> matrix "machine" (line) name
+# ================================================================================
+# The plant matrix `jkt_changeover_matrix_combined (1).xlsx` is keyed on a machine NAME
+# ("4 RC Calendar"), but the routing is keyed on a machine ID ("901"). The two sets have
+# ZERO string overlap, so this table is the bridge. It is built from the user's own
+# machine list (`pcr machines.png`) -- NOT guessed.
+#
+# !! REVIEW THESE. The IDs come straight from the machine list; the right-hand names are
+#    matched to the 22 line names actually present in the matrix. Where the wording differs
+#    the match is noted. Correct any line here -- nothing else needs to change.
+#
+# A machine NOT listed here, or a pair the matrix does not carry, falls through to v6's own
+# `compute_changeover_min` (mixing = 2 min, everything else = 15 min). Unchanged v6 behaviour.
+machine_to_changeover_line:
+  "901":  "4 RC Calendar"             # machine list: "4 Roll Calender"
+  "1101": "Roller Head Calendar PCR"  # machine list: "Roller Head Calender PCR"
+  "1001": "Triplex PCR SW"            # machine list: "Triplex Extruder PCR"    (makes SideWall)
+  "1002": "Quintoplex PCR Tread"      # machine list: "Quintoplex Extruder PCR" (makes Tread)
+  "1103": "Ply Cutter PCR"            # machine list: "Textile Ply Cutter PCR"
+  "1104": "Fisher Cutter PCR"         # machine list: "Fischer Ply Cutter PCR"  (not in routing today)
+  "801":  "Belt Cutter PCR"           # exact
+  "601":  "Cap Ply Cutter"            # exact. NB the routing runs op EDGE GUM on 601, and the
+                                      #   machine list confirms 601 outputs "Cap ply, Edge gum".
+  "2401": "Chaffer Slitter"           # machine list: "Chafer slitter"  (matrix spells it "Chaffer")
+  "2402": "Chaffer Slitter"
+  "1201": "PCR Bead Winding"          # machine list: "Bead Winding PCR"
+  "201":  "PCR Bead Apexing"          # machine list: "Bead Apexing PCR" (ids 0201/0202)
+  "202":  "PCR Bead Apexing"
+  # ---- deliberately NOT mapped: the matrix carries no line for these ----
+  #   701, 702         Cap Strip Slitter   -> no matrix line
+  #   2501, 2502       Chafer doubling     -> no matrix line
+  #   2001             Bias cutter         -> matrix has only "Bias Cutter TBR" (TBR, not PCR)
+  #   3401..3411       Building            -> no matrix line
+  #   curing presses   Curing              -> no matrix line (curing is a pinned echo anyway)
+  #   270M/430-1/430-2/440M/310/F270  Mixers -> no matrix line; v6's dept-MIX rule gives 2 min
+
+# ================================================================================
+# PLANNING MAX AGING -- v6 reads this as a master FILE (phase4_cpm.py:340-347),
+# keyed by ItemType, and applies it ONLY in phase4:
+#     effective_max_aging = min(chemistry_max, planning_max)
+# adapt_inputs.py writes it out as inputs/planning_max_aging.csv in v6's schema.
+# ================================================================================
+planning_max_aging_h:
+  MASTER COMPOUND: 360.0
+  FINAL COMPOUND:  120.0
+  CALANDARED ROLL:  72.0
+  Inner Liner:      72.0
+  Tread:            72.0
+  SideWall:         72.0
+  Steel Belt:       24.0
+  Ply:              24.0
+  Bead Apex:        72.0
+  Cap Strip:        24.0

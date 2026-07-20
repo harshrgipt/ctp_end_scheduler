@@ -1,0 +1,16 @@
+{
+ "tag": "FIX24_CHRONO",
+ "f5_seeded_gt": 4252.0,
+ "gt_built_total": 329504.0,
+ "first_new_gt_h": 3.8,
+ "gt_bank_negative_h": 16.0,
+ "gt_worst_deficit_72h": 1716.0,
+ "gt_worst_deficit_all": 33146.0,
+ "tbm_busy_h_first24": 61.9,
+ "tbm_idle_h_first24": 202.1,
+ "tbm_util_pct_first24": 23.4,
+ "tbm_busy_h_first48": 277.4,
+ "tbm_idle_h_first48": 250.6,
+ "tbm_util_pct_first48": 52.5,
+ "tbm_machines": 11
+}

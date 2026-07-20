@@ -1,0 +1,1043 @@
+# ##############################################################################
+# ##                                                                          ##
+# ##   !!  THIS CONFIG IS **NOT** v6's DEFAULT.  !!                           ##
+# ##                                                                          ##
+# ##   The SHIPPED PIPELINE IS NOT v6. Three tuning keys below are set to     ##
+# ##   values that are NOT what v6 runs with. They are listed in full in      ##
+# ##   the DEVIATION TABLE immediately underneath. Anyone who says "this is   ##
+# ##   just v6 on CTP data" is WRONG until they have read that table.         ##
+# ##                                                                          ##
+# ##############################################################################
+#
+# ==============================================================================
+# DEVIATION TABLE -- every key whose SHIPPED value differs from v6's BEHAVIOUR
+# ==============================================================================
+# (Behaviour, not config: for two of these three, v6 has no config key at all --
+#  the number is hard-coded or computed inline in the phase. "v6's value" below
+#  means "what v6 actually runs with", which is the only thing that matters.)
+#
+#   KEY                          SHIPPED   v6's VALUE          WHAT IT WAS MEASURED TO BUY
+#   ---------------------------  --------  ------------------  ---------------------------------
+#   building_month_cap_h         480       669.6               building peak 637.2 h
+#                                          (31*24*0.90,          (v6's 669.6 -> peak 690.4 h)
+#                                           computed inline)   !! SEE THE WARNING BELOW !!
+#
+#   green_tyre_max_age_h         24        72                  a TIGHTER build-to-cure window.
+#                                          (hard-coded in      24 h is THE PLANT'S NUMBER,
+#                                           phase5             confirmed TWICE: aging_master.csv
+#                                           AGE_OVERRIDE_H)    and the plant's own aging-table
+#                                                              image. v6's 72 is a v6 number,
+#                                                              not a CTP number.
+#
+#   seed_kitpool_from_inventory  true      false               makespan 21.7 h SHORTER than false.
+#                                          ("the pool starts   Lets phase6 see opening WIP that
+#                                           empty")            PHYSICALLY EXISTS on the floor.
+#
+# !! building_month_cap_h: 480 IS THE ONE TO LOOK AT. **NOTHING MEASURED OR DOCUMENTED
+#    SUPPORTS 480.** The phase5 write-up documents 507 and 669.6. 480 is neither. It is
+#    not v6's value, it is not a plant number, and no run report explains where it came
+#    from. It IS live: phase5 reads it (BUILDING_MONTH_CAP_H) and it caps every building
+#    machine's monthly hours. LEFT AS SHIPPED because changing it is a JUDGEMENT CALL and
+#    that call is the user's, not the config's. FLAGGED HERE SO IT CANNOT PASS UNNOTICED.
+#
+# ------------------------------------------------------------------------------
+# TO REPRODUCE v6's BEHAVIOUR EXACTLY: flip these three keys to these values.
+# ------------------------------------------------------------------------------
+#   building_month_cap_h:          669.6   # = 31 * 24 * 0.90, v6's inline computation
+#   green_tyre_max_age_h:          72      # v6's AGE_OVERRIDE_H = {"GREEN TYRES": (0.0, 72.0)}
+#   seed_kitpool_from_inventory:   false   # v6's rule: the kit pool starts EMPTY
+#
+#   Everything else in this file is EITHER v6's own value OR a CTP DATA ADAPTATION
+#   (routing_overrides, pieces_per_cut, aging_fallback_by_itemtype, itemtype_overrides,
+#   excluded_items, machine_to_changeover_line). Those are a DIFFERENT CLASS: they are
+#   plant-confirmed corrections to WRONG OR MISSING DATA, not tuning knobs, and they are
+#   each documented at their own key. They are NOT part of "flip these to get v6".
+#
+#   !! DO NOT ADD a `--v6-defaults` CLI FLAG. It would be a LIE. Each phase opens
+#      config.yaml ITSELF (`yaml.safe_load(open(ROOT/"config.yaml"))`) as a separate
+#      subprocess -- run_pipeline.py cannot inject anything into them without REWRITING
+#      THIS FILE ON DISK. Editing the three lines above is the honest mechanism, so that
+#      is the mechanism. The block above is copy-pasteable.
+#
+# ==============================================================================
+# ctp_v6 -- CTP (PCR) scheduler running the v6_wave_p2 algorithm.
+#
+# `phases/*.py` STARTED as byte-identical copies of v6_wave_p2/phases/*.py. They are NOT
+# byte-identical any more -- this is the v2 tree and it carries deliberate (A) DEFECT
+# fixes (see the v2 FIX FLAGS block below, and the header of each phase). The ALGORITHM
+# is v6's; the corrections are inside it.
+#
+# Every v6 TUNING value below is v6's OWN config value -- never the `cfg.get(key, default)`
+# fallback found in its code (those fallbacks are 168/168/72 and are NOT what v6 runs with)
+# -- EXCEPT the three keys in the DEVIATION TABLE above, which are deliberate and flagged.
+#
+# CTP-specific facts live in MEMORY.md. Read it before changing anything here.
+
+# ---------------------------------------------------------------- data source
+# v6 defaults to `db`. CTP has no DB; everything is file-based.
+data_source: csv
+
+# ==============================================================================
+# v2 FIX FLAGS
+# ==============================================================================
+# THE RULE THESE FLAGS ENFORCE. The overall LOGIC and ALGO stay the SAME; we correct
+# INSIDE it. Two classes of change, and they are NOT the same thing:
+#
+#   (A) DEFECT -- the code carries a rule it FAILS TO EXECUTE. Fixing it needs no
+#       approval: we are making the code do what it already says it does.
+#   (B) POLICY -- the code executes its rule CORRECTLY and we want a DIFFERENT rule.
+#       This is a decision, not a bug. It gets a FLAG, and the DEFAULT IS v6's
+#       behaviour. Nothing below silently changes the algorithm.
+#
+# !! THIS FILE MUST STAY PURE ASCII. No arrows, no emoji, no curly quotes, no em
+#    dashes. `load_cfg()` does `yaml.safe_load(open(ROOT/"config.yaml"))` with NO
+#    explicit encoding, so on Windows it decodes with cp1252. A non-ASCII byte here
+#    once crashed all 8 phases. (8 em dashes were removed from this file on
+#    2026-07-14 for exactly that reason.)
+
+# ---- (A) DEFECT, RESTORED -----------------------------------------------------
+# enable_short_life_resync: this is v6's OWN DEFAULT and it is now RESTORED.
+#
+# CONFESSION, RECORDED SO IT CANNOT ROT: I had disabled this v6 pass AND HID IT. The
+# key was simply absent from config, so `cfg.get("enable_short_life_resync", False)`
+# silently defaulted it OFF. That was an UNAUTHORISED ALGORITHM CHANGE wearing the
+# costume of a default. A flag that changes the algorithm and cannot be seen in config
+# is indefensible whichever way it is set. It is now EXPLICIT and ON.
+#
+# The pass has real (A) defects of its own -- a one-way ratchet, no precedence
+# re-propagation, and it aims at a POOLED QUANTILE instead of successors[lot]. Those
+# are being fixed INSIDE the pass (phase5), which is the correct place. Fixing a
+# defective pass is not the same as deleting it.
+enable_short_life_resync: true
+
+# ---- (B) POLICY -- AND A DEVIATION FROM v6. SEE THE DEVIATION TABLE AT THE TOP. ----
+# seed_kitpool_from_inventory: phase6 never read inventory.csv at all, so the kit pool
+# started EMPTY even though the plant has real opening WIP on the floor. Turning this
+# on lets phase6 see stock that physically exists. (B), not (A), because v6's rule
+# ("the pool starts empty") is executed correctly -- we want a different rule.
+#   MEASURED: true -> makespan 21.7 h SHORTER than false.
+#   v6's VALUE IS false. This is a DELIBERATE, FLAGGED DEVIATION.
+#
+# !! AND DO NOT DELETE THIS KEY EITHER -- deleting it does NOT get you v6.
+#    VERIFIED 2026-07-14, phase6_curing_revision.py:1291:
+#        if bool(cfg.get("seed_kitpool_from_inventory", True)):
+#    The CODE FALLBACK IS **True**, i.e. the code's own default is the DEVIATION, not
+#    v6's rule. Remove the key and the pool STILL gets seeded, silently. The only way to
+#    get v6's empty pool is to write `false` here EXPLICITLY.
+seed_kitpool_from_inventory:   true    # S5 (2026-07-16): seed opening GREEN-TYRE WIP (age-checked 24h, whitespace-matched; codes match, no SQ/CAP mismatch here). Closes ~3,656 of the opening-WIP kit shortfall (SHORT 3,707->~51). phase1c #24/#25 net the SAME alive stock, so NOT double-counted. Verified by vikram-iyer.
+
+# ==============================================================================
+# !! green_tyre_max_age_h -- **DO NOT DELETE THIS KEY.** (E7) (A) DEFECT.
+# ==============================================================================
+# TWO PHASES FALL BACK TO DIFFERENT VALUES IF THIS KEY IS ABSENT. Deleting it does
+# not "restore a default" -- it makes phase5 and phase6 SILENTLY DISAGREE BY 3x
+# about how long a green tyre lives. VERIFIED IN THE CODE 2026-07-14:
+#
+#   phase5_forward_placement_v2.py:994
+#       float(cfg.get("green_tyre_max_age_h", 72.0))            -> 72 h   (v6's number)
+#   phase6_curing_revision.py:560
+#       float(cfg.get("green_tyre_max_age_h", 0) or 0)          -> 0, then it falls
+#       through to aging_fallback_by_itemtype["Green Tyres"]["max_h"]  -> 24 h
+#
+#   REMOVE THE KEY  ->  phase5 builds to a 72 h shelf life while phase6 expires the
+#   very same tyre at 24 h. The build side and the cure side would be running two
+#   different plants. WITH the key present both read 24 and they agree.
+#
+# THE PLANT'S NUMBER IS 24 h. Confirmed TWICE, independently:
+#   1. inputs/aging_master.csv -- 222 of the 224 mappable GT codes have a row, all 24 h.
+#   2. the plant's own aging table (ctp_inputfiles/aging_table_pcr.png), PCR column:
+#      GREEN_TYRE = 15 min min / 1 day max.
+# v6's 72 h is a v6 number, not a CTP number. A green tyre is a tacky, uncured assembly;
+# this plant does not hold it for three days.
+# *** DO NOT INVENT A THIRD NUMBER. The two candidates are 24 (plant) and 72 (v6). ***
+#
+#   Impact of 24: a TIGHTER window. It builds green tyres CLOSER to their curing slot.
+#
+# REPORTED UPSTREAM: the real fix is to make the two phases share ONE fallback. That
+# needs an edit to phase5/phase6, which this config cannot do. Until then, THIS KEY IS
+# THE ONLY THING HOLDING THEM TOGETHER.
+green_tyre_max_age_h:          24      # KEEP KEY (see DO-NOT-DELETE note above). NOW A FALLBACK ONLY. With green_tyre_age_override_master OFF: phase2 reads aging_master (source), phase6 reads aging_master per-SKU (source; this 24 only fills a GT code with NO master row -- none exist, all 224 have a 24h row). phase5 ALSO now reads aging_master (source, per-item 0.25h/24h) -- see phase5 "GREEN-TYRE SHELF LIFE FROM SOURCE" edit. The value 24 matches the plant master; it is no longer the driver.
+green_tyre_age_override_master: false  # USER-DIRECTED (2026-07-16, CLEAN PIPELINE): OFF. phase2 (lot window) + phase6 (over-age verdict) now read the plant aging_master.csv (24h) DIRECTLY, from SOURCE. No config value supersedes the master. Aging is a REPORT, not a rejection.
+
+# ==============================================================================
+# S2 -- CLOSE THE BUILDING->PRESS FEEDBACK LOOP  (drum-pinned two-pass converge)
+# ==============================================================================
+# THE ROOT CAUSE THIS FIXES (proven, 2026-07-16):
+#   phase4 anchors green-tyre building to the ORIGINAL plan.csv press times.
+#   phase6 then slides the presses later (+32 h median, up to +277 h) with NO
+#   feedback to building. So the green tyre is built ON TIME for the FICTIONAL
+#   plan slot, then sits waiting for a press that is actually busy, and rots.
+#   Measured: 95% of green-tyre age is PRESS-WAIT, only 5% is build-spread.
+#
+# THE FIX (this flag): a two-pass drum-pinned convergence, orchestrated by
+# run_pipeline.py when this flag is TRUE.
+#   Pass 1: phase4(anchor=plan.need_by) -> 5 -> 6.  phase6 emits P1 = the revised
+#           press start per block (outputs2/phase6_press_start_P1.csv snapshot).
+#   Re-anchor: phase4 re-runs with each terminal green-tyre lot's LFT pinned to
+#           P1 - min_aging (phase4_cpm.py:~418), so the WHOLE component kit is
+#           re-timed to the slot the press ACTUALLY runs, not the plan slot.
+#   Pass 2: phase4 -> 5 -> 6, with phase6 pinning press start to P1 as a HARD
+#           FLOOR (phase6:~1187): candidate_start = max(P1, kit_ready, prev_end).
+#   Assert convergence P2 == P1 (0 blocks moved off P1). If a block cannot make
+#           P1 (kit not ready) it ratchets: P_{k+1} = max(P_k, phase6(build_to P_k)),
+#           up to converge_max_iters passes, and the driver LOGS how many it took.
+#
+# The presses are NOT moved earlier and the makespan is NOT grown vs pass 1 (that
+# time was already spent). Expected: press-wait -> ~0, physical green-tyre age ->
+# ~min_aging (near 0), over-age at BOTH 24h and 48h -> near 0.
+#
+# DEFAULT FALSE => run_pipeline.py does a single pass = byte-identical to today.
+# The P1 anchor/floor are read by phase4/phase6 ONLY when this flag is TRUE **and**
+# the P1 snapshot file exists (the driver owns its lifecycle: deleted before pass 1,
+# written after). A plain single-pass run therefore stays byte-identical.
+converge_building_to_press:    false   # USER-DIRECTED (2026-07-16, CLEAN PIPELINE): OFF. No multi-pass drum-pin. Single pass = byte-identical to v6. Building anchors to plan press times; phase6 slides presses; aging is MEASURED, never fed back to reject/defer building.
+# converge_max_iters -- MEASURED 2026-07-16, and the "one extra pass converges"
+# PREDICTION DID NOT HOLD (see below). The pin assumed building FINISHES at
+# P1 - min_aging; phase5 does NOT JIT building to its LFT -- it builds green tyres
+# at the EARLY-to-MID of their freshness window and in campaign bursts -- so
+# kit_ready != P1 - min_aging and the fixed point does not close. It ratchets.
+#   max_iters=1 (single extra pass): over-24h 56.0% -> 34.4%, over-48h 30.8% ->
+#              15.1%, makespan 41.1 -> 43.4 d. Stable, no runaway tail. DEFAULT.
+#   max_iters=4 (ratchet):           over-24h -> 29.5%, over-48h -> 15.6%,
+#              makespan -> 47.6 d, and a fat tail (worst tyre ~396 h) because the
+#              ratchet keeps pushing presses later without ever settling.
+# The extra 3 passes buy ~5 pp of over-24h for +4 days of makespan and a worse
+# worst-case. 1 is the better trade and the honest, stable choice; raise it only
+# if you value the last 5 pp over makespan and accept non-convergence.
+converge_max_iters:            1
+
+# ==============================================================================
+# S3 -- PER-SKU GREEN-TYRE WIP CAP  (the rope, a HARD invariant)
+# ==============================================================================
+# Even with S2 closing the loop, nothing STRUCTURALLY stops building from running
+# a SKU far ahead of the press. This is the TOC rope: a green tyre of a SKU may
+# not be built if it would push the count of UN-CURED green tyres of that SKU over
+# `ceil(cover_h x that SKU's press-consumption rate)`. The rate is measured from
+# the REVISED (P1) press schedule -- what the press ACTUALLY consumes -- not the
+# fictional plan. A placement that would breach the cap is pushed later (into its
+# machine's next free slot) and LOGGED loudly. NEVER silently rotted.
+#
+# cover_h basis: the plant buffer_master.csv (jkt_buffer_master_pcr) has NO
+# "Green Tyres" row -- the plant does not publish a GT hours-of-cover. The natural
+# cover for a green tyre is its own shelf life, which the plant aging_master fixes
+# at 24 h. So 24 h is used as the rope window. (buffer_master IS read and honoured
+# for the components it DOES list; vikram confirmed the scheduler ignored it.)
+#
+# DEFAULT FALSE => phase5 places exactly as today. The cap needs P1, so it is a
+# no-op in pass 1 (P1 not yet known) and only binds in pass 2+.
+green_tyre_wip_cap:            false   # USER-DIRECTED (2026-07-16, CLEAN PIPELINE): OFF. This was REJECTING VALID LOTS -- it deferred green tyres up to +553h (out of their aging window) to hold a per-SKU WIP rope. RULE NOW: "if the tyre is built, cure it" -- never defer/drop a valid lot for aging. Aging is a report only.
+green_tyre_wip_cover_h:        24      # rope window (GT plant shelf life; buffer_master has no GT row)
+
+# ==============================================================================
+# LEVER 1 -- S2b: JIT TERMINAL GREEN-TYRE BUILDING  (EXPERIMENT, prove-or-revert)
+# ==============================================================================
+# The residual green-tyre over-24h (19.1% with S1/S2/S3/S5) is because phase5
+# places terminal GT building at the EARLY freshness floor (fresh_floor = LFT -
+# (max_age - min_age) = LFT - 24 h), so building finishes ~half a shelf-life early
+# and the tyre WAITS in the per-SKU pool. This flag re-targets the terminal GT
+# build to its LFT (finish = due = P1 - min_aging, as-late-as-possible in the
+# cure-by band) so it lands fresh at the press. GREEN TYRES ONLY -- carcass and
+# feeders untouched. Machine capacity still respected (forward packer, no double-
+# book). This RE-OPENS the building-JIT failure mode that killed building_level /
+# feeder_jit, so it is proven, not assumed: KEEP only if green over-24h drops AND
+# component over-age does not rise AND phantom/negative-gap/double-book/makespan
+# do not regress. DEFAULT FALSE => byte-identical to today's fresh_floor build.
+#
+# RESULT (MEASURED 2026-07-16, flag ON, full pipeline + FEFO audit):
+#   green over-24h 19.06% -> 9.65%  (GOOD, -9.4 pp)   median 11.9h -> 7.4h
+#   green over-48h  5.30% -> 5.74%  (worse)
+#   COMPONENT FEFO 43.86% -> 54.69% (WORSE, +10.8 pp) <-- the warned failure mode
+#   phantom 33,723 -> 33,723 (unchanged)   makespan 45.94 -> 46.59 d
+#   negative-gap 0, double-book 0 (clean)
+# VERDICT: REVERTED. Delaying the GT build to its LFT makes it CONSUME its
+# components ~half a shelf-life later, so the components (built on their own
+# schedule) sit and rot: it moved ~31k tyres out of GT over-age at the cost of
+# ~280k component-units INTO over-age. Net strongly negative; component over-age
+# rising is an explicit revert condition. Same class of failure as building_level
+# / feeder_jit. Flag OFF => byte-identical to the shipped 19.06% / 43.86% output.
+green_tyre_jit_build:          false
+
+# ==============================================================================
+# LEVER 2 -- S6: phase3 DAG FEFO QUANTITY-ALLOCATION  (EXPERIMENT, prove-or-revert)
+# ==============================================================================
+# Component FEFO over-age (43.86%) is driven by phase3 OVER-LINKING: build_dag_edges
+# fan-links each feeder (child) lot to EVERY block+aging-compatible green-tyre lot in
+# its 3-day wave, so phase4's backward CPM collapses each feeder's LFT to the
+# wave-START -> feeders built in early bursts -> they WAIT -> rot. phase4_cpm.py's own
+# comment (~:544) names the clean fix as a phase-3 quantity-allocation redesign, NOT
+# an LFT override (which it gates OFF because it starves early days).
+# ON => build_dag_edges_qty_alloc: each feeder lot's QUANTITY is FEFO-allocated to the
+# GT lots it actually serves (oldest supply -> earliest demand), emitting an edge only
+# where a feeder contributes quantity. Its LFT then tracks the LATEST GT it feeds, so
+# feeder production spreads to level demand instead of bunching at wave-start. The block-
+# overlap, aging-window and routing-sku HARD constraints are preserved byte-for-byte.
+# KEEP only if component over-age drops AND green over-age does not rise AND phantom /
+# negative-gap / double-book do not regress. DEFAULT FALSE => v6 fan-link, byte-identical.
+#
+# RESULT (MEASURED 2026-07-16, flag ON, full pipeline + FEFO audit of record):
+#   COMPONENT FEFO 43.86% -> 47.05% (WORSE, +3.2 pp; over-age UNITS 1.14M -> 1.49M)
+#   green over-24h 19.06% -> 18.07% (marginally better)   green over-48h 5.30 -> 5.37
+#   phantom 33,723 -> 33,723 (unchanged)   makespan 45.94 -> 43.06 d (better)
+#   negative-gap 0, double-book 0 (clean);   DAG edges 21,858 -> 14,609
+# APPLES-TO-APPLES (122 items verified in BOTH): 43.86% -> 43.04% (only -0.8 pp) BUT
+#   with severe per-item VOLATILITY (e.g. Steel Belt B1-PBLT093 1.8% -> 56.1%, +54 pp).
+#   The headline rose because allocation pulls more high-over-age items into the
+#   VERIFIED set (123 -> 142; e.g. CALANDARED ROLL at 80%). 5,589 consumer-item demands
+#   were left under-covered: the block-overlap HARD constraint fragments FEFO supply so
+#   later consumers draw older stock -> rot REDISTRIBUTES, it does not reduce.
+# VERDICT: REVERTED. It does not drop component over-age below 43.9% (audit of record
+#   ROSE to 47.1%), and the flat common-item aggregate hides big per-item regressions.
+#   WHY the mechanism failed & WHAT IT WOULD TAKE: spreading feeder LFTs in phase3 only
+#   moves DEADLINES; phase5 still forward-packs feeders EARLY (campaign FFD + fresh_floor),
+#   so feeders still wait. The real driver of component over-age is phase5 PLACEMENT TIME,
+#   not phase3 linkage. Fixing it needs a COORDINATED backward/pull placement of the whole
+#   feeder->GT->press chain in phase5 (true DBR rope) -- a phase5 re-architecture, not a
+#   DAG flag -- and that is the same class as the tested-dead building_level / feeder_jit,
+#   which is why Lever 1 (JIT one stage) just shifted rot onto its feeders. Flag OFF =>
+#   byte-identical to the shipped 19.06% / 43.86% output.
+dag_quantity_allocation:       false
+
+# ---- !! DEVIATION FROM v6. SEE THE DEVIATION TABLE AT THE TOP OF THIS FILE. ----
+# building_month_cap_h: v6's own value is 31 * 24 * 0.90 = 669.6 h. v6 computes it INLINE,
+# so changing it used to mean EDITING CODE. It is now a config key -- phase5:770 reads it
+# as BUILDING_MONTH_CAP_H and it caps every building machine's monthly hours.
+#
+# !! THE SHIPPED VALUE IS 480, AND **NOTHING MEASURED OR DOCUMENTED SUPPORTS 480.**
+#    The phase5 write-up documents 507 and 669.6. 480 is NEITHER. Its provenance is
+#    UNKNOWN. (The code fallback IS correct -- `cfg.get("building_month_cap_h", 31*24*0.90)`
+#    -- so it is THIS LINE, not the code, that departs from v6.)
+#
+#    MEASURED:  480   -> building peak 637.2 h
+#               669.6 -> building peak 690.4 h    (v6)
+#
+#    LEFT AS SHIPPED ON PURPOSE. Changing a live capacity cap is a JUDGEMENT CALL and it
+#    belongs to the user, not to whoever is editing this file. It is flagged, not fixed.
+building_month_cap_h:          648.0   # CTP: 30 din x 24 h x 0.90 (June = 30 din, v6 ka 31 galat tha)
+
+# ---- (B) POLICY -- BUILDING LOAD BALANCING. FLAGGED, DEFAULT OFF ---------------
+# balance_building_load: BUILDING is the ONLY unbalanced department. At cap 480 its
+# machines run 637.2 h (3403, 88.5%) down to 283.3 h (3409, 39.4%) -- a 49-point spread,
+# where every other department is inside 22. 3409 is legally eligible for 1,419.5 h of
+# work and is handed 283.4 h. NOTHING BLOCKS IT: not inch, not portfolio, not eligibility.
+# (BUILDING_SKU_MACHINE_MAX, _pcap and LOAD_CAP are all DEAD CODE -- never read.)
+#
+# THE CAUSE IS THE PACKING ORDER, NOT THE CAP. v6 packs item-groups LARGEST-FIRST (LPT),
+# and a group dumps every one of its lots onto ONE machine until the cap. So the big
+# FLEXIBLE groups take the popular machines first, and a 318.7 h group eligible on ONLY
+# {3403, 3408} arrives to find both already full -- and blows through the cap on both.
+# Meanwhile 3409, which nothing was ever forced to use, idles.
+#
+# ON = most-constrained-first order + fair-share cap + load-first spill. MEASURED:
+#                        v6 (OFF)          balanced, slack 1.06
+#     building peak      637.2 h (88.5%)   543.3 h (75.5%)     LP lower bound 506.7 h
+#     spread             49.1 pts           13.9 pts
+#     machine 3409       39.4%              67.4%
+#     changeovers        530 (447.1 h)     470 (412.5 h)       <- FEWER, not more
+#     makespan           36.21 d            35.45 d
+#     cured in 35 d      99.64%             99.91%
+#     press starvation   198.2 h / 9 presses  46.5 h / 5 presses  (over a 120 h budget)
+#     GREEN-TYRE EXPIRY  28.89%             31.10%              <- WORSE. THE REAL COST.
+#     DAG violations     0                  0
+#
+# !! TWO HONEST WARNINGS.
+#  1. THE MAKESPAN GAIN IS NOT CAUSED BY THE BALANCE. The response is NON-MONOTONE:
+#     slack 1.00 gives the BEST balance (spread 5.8 pts) and the WORST makespan (36.54 d,
+#     worse than v6). Only the 1.04-1.08 plateau lands at 35.35-35.45 d. Downstream is
+#     chaotic w.r.t. this knob -- take 35.45 d as an empirical result at this config, not
+#     as a mechanism, and RE-MEASURE after any data change.
+#  2. IT DOES NOT BUY THE 35-DAY TARGET. Makespan 35.45 d, 99.91% cured in 35 days,
+#     100% at 36.0 d. It closes ~3/4 of the press-starvation gap and NOT the last of it.
+#
+# THE BALANCE ITSELF IS ROBUST AND CAUSAL (predicted offline, reproduced in the pipeline
+# to 0.1 h). Turn it on for a balanced, executable building line.
+#   BEST CONFIG:  balance_building_load: true   building_balance_slack: 1.06
+# DEFAULT FALSE = v6's behaviour (LPT order, month cap).
+balance_building_load:         true    # USER-DIRECTED (2026-07-16): ON. Balance TBM/building load across all eligible machines (most-constrained-first + fair-share cap + load-first spill). Bounded by routing eligibility.
+# Fair-share slack in balanced mode: cap = (total building work / machines) x slack.
+# 1.00 = perfect share (best peak, worst makespan). 1.04-1.08 is the stable plateau.
+# Ignored entirely when the flag is off.
+building_balance_slack:        1.06
+
+# ---- (B) POLICY -- EQUAL LOAD-BALANCING FOR EVERY NON-BUILDING GROUP. CTP #28 -------
+# balance_all_machines: extends equal load-balancing to EVERY machine group served by
+# the per-lot dispatcher (mixers, cutters, calenders, tread/extruder, slitters, bead) --
+# NOT just building. When multiple machines are ROUTING-ELIGIBLE for a lot and its
+# material (kit) is ready, the lot goes to the LEAST-LOADED eligible machine among those
+# that can finish within balance_all_tolerance_h of the earliest achievable finish, so no
+# eligible machine idles while a sibling saturates. Bounded by routing eligibility
+# (inputs/routing.csv) -- it never fabricates eligibility -- and by the tolerance, so it
+# never delays a lot more than the band or shreds a mother-roll/campaign run.
+# DEFAULT FALSE = shipped earliest-finish picker. USER-DIRECTED (2026-07-16): ON.
+balance_all_machines:          true
+# Tolerance band (hours) for the above. A machine balances a lot only if it can finish
+# within this of the lot's earliest achievable finish. 1.0 h is a safe default; larger
+# spreads more aggressively (at some changeover cost), 0 disables (earliest-finish only).
+balance_all_tolerance_h:       1.0
+
+# reinsert_changeover_blocks: phase6 DELETES the CHANGEOVER rows that plan.csv reserves
+# -- 105 blocks / 356 h of real mould-change time -- and then reports the presses as if
+# that time were free. Turning this on puts them back.
+#   DEFAULT FALSE = v6's behaviour. Turning it ON makes the press schedule TIGHTER and
+#   more honest, and it will surface lateness that is currently hidden.
+reinsert_changeover_blocks:    false
+
+# ---- BEST-PRESS -- mould-capped earliest-finish curing re-placement (phase6) --------
+# best_press_curing: phase6's default is the verbatim v6 port -- each block stays on
+# the press plan.csv named and only slides LATER. That pins the makespan to plan.csv's
+# press choice: a SKU the LP put on ONE press cures serially even though routing allows
+# many. When ON, phase6 re-places every curing block onto the routing-eligible press
+# with the EARLIEST finish, under three HARD real constraints:
+#   * kit-gate   -- never start before the block's own kit_ready (green tyre must exist);
+#                   the FIFO green-tyre->block match from revise_curing_schedule() is REUSED,
+#                   only the press + start move.
+#   * mould-cap  -- a SKU never runs on more presses AT ONCE than it has moulds. The cap
+#                   DEFAULTS to the plan's own max concurrency per SKU -- a PROVEN lower
+#                   bound (the plan already runs that many at once). It NEVER invents a
+#                   mould. Supply real plant counts in curing_mould_counts to raise it.
+#   * changeover -- a mould change costs curing_changeover_min (below) when a press switches SKU.
+# MEASURED (outputs2): verbatim 37.0d -> best-press 34.85d, PHYSICALLY VALID (concurrency
+# never exceeds the plan's own). It does NOT beat the BUILDING floor (last green tyre's
+# kit_ready ~33.4d) -- going lower is a building-rope lever, not a curing one. plan.csv and
+# routing.csv are READ ONLY. The E4 gate for this path checks routing-eligibility + mould-cap
+# in place of the (now intentional) pressNo/sequence changes.
+#   DEFAULT FALSE = v6's verbatim behaviour. Turn ON for the ~2.15d curing recovery.
+best_press_curing:             false
+# Mould-change (changeover) cost in minutes for the best-press path. 300 = 5 h = the plan's
+# own CHANGEOVER-row value. Only used when best_press_curing is ON.
+curing_changeover_min:         300
+# CHANGEOVER-TOLERANCE (hours). Best-press's makespan gain and its mould-change COUNT are
+# tightly coupled: pure earliest-finish (tol 0) reaches 34.95d but at ~270 mould changes vs
+# the plan's 56. Raising this makes a block WAIT up to `tol` on a press it can keep (no
+# changeover) rather than switch -- FEWER changeovers, but makespan degrades FAST. Measured
+# frontier: 0h->34.95d/270 | 2h->36.83d/177 | 5h->45.97d/72. There is NO point with ~56
+# changeovers AND makespan < 37d -- the verbatim plan (37.0d/56) is already changeover-optimal.
+# Default 0 = max makespan gain. See BEST_PRESS_CURING.md sec.10.
+curing_changeover_tolerance_h: 0
+# OPTIONAL plant-supplied physical mould counts, per SKU code, e.g.
+#   curing_mould_counts: { "1D25218Z14008RXC10": 3, "1325219515091HURL2": 5 }
+# Each entry SUPERSEDES the plan-derived cap for that SKU. Leave empty to use the proven
+# plan-concurrency lower bound (never invents a mould). ASK THE PLANT before raising any.
+curing_mould_counts:           {}
+
+# ---- DECLINED. THIS IS A TRAP. DO NOT TURN IT ON. -----------------------------
+# resequence_press_queue_by_kit: DECLINED AND MUST STAY OFF.
+#
+# It looks like a free win ("save 3 days") and it is not. MEASURED:
+#   - It takes press SKU-transitions from 56 -> 339.
+#   - plan.csv reserves EXACTLY 56 CHANGEOVER blocks. The other 283 mould changes have
+#     ZERO press time reserved for them: 566 - 1,132 press-hours of mould changes that
+#     the schedule never pays for, against just 19.8 h of total fleet mid-horizon idle.
+#     There is nowhere to put them.
+#   - And phase6 DELETES the changeover rows (see reinsert_changeover_blocks above), so
+#     it charges ZERO for a mould change. It would be OPTIMISING AGAINST A COST FUNCTION
+#     THAT IS BLIND TO THE COST it is incurring.
+#
+# Its "3 days saved" are an ARTEFACT OF THAT BLINDNESS, not a real saving. Do not enable
+# this until changeovers are (a) reinserted and (b) actually charged to the press.
+resequence_press_queue_by_kit: false
+
+# ---- (B) POLICY -- FLAGGED, LEFT OFF ------------------------------------------
+# schedule_master_mixing: v6 carries a NAMED, DELIBERATE assumption in phase2 --
+# "MASTER COMPOUND is treated as always available -- never produced." It executes that
+# rule correctly, so changing it is (B) POLICY, not a bug fix. DEFAULT FALSE = v6.
+#
+# WHAT THE v6 ASSUMPTION COSTS (phase2 now reports this LOUDLY on every run):
+#   master-compound lots created            : ZERO
+#   master-compound demand left unscheduled : ~3.5 MILLION kg
+#   Banburys 270M / 430-1 / 430-2 / 440M    : ABSENT from the utilisation report
+#                                             ENTIRELY -- as if they did not exist
+#   and the routing HAS 6,972 fully-populated MASTER MIXING rows. The data is there.
+#
+# !! WARNING BEFORE YOU TURN THIS ON. It makes the schedule **LONGER, NOT SHORTER.**
+#    It does not unlock capacity -- it ADDS A WHOLE UPSTREAM STAGE that is simply absent
+#    today. 3.5M kg must now be mixed, sequenced and aged BEFORE final mixing can begin,
+#    and every downstream lot gains a new predecessor. Expect the horizon to move OUT.
+#    That is the honest cost of modelling reality, and it is why this is a decision.
+schedule_master_mixing:        true    # USER-DIRECTED (2026-07-16): ON. Schedule the masterbatch mixing stage (3.5M kg, 89 items) on the Banbury mixers -- master compound now in BOTH demand and schedule. Adds a whole upstream stage before final mixing; makespan expected to LENGTHEN (honest cost of modelling reality).
+
+# ---- PLANT-CONFIRMED 2026-07-14 -----------------------------------------------
+# mixer_changeover_min: 2 minutes. See the long note at machine_to_changeover_line.
+# THIS IS ALREADY WHAT v6 DOES. No code change. The key exists so nobody "fixes" it.
+mixer_changeover_min:          2
+
+# ------------------------------------------------- v6 INPUTS (written by adapt_inputs.py)
+# These are the files v6's phases actually open, with v6's own names. They are GENERATED
+# from the CTP masters listed under `ctp_files` below -- run `python adapt_inputs.py` first.
+files:
+  bom:               "bom.csv"
+  routing:           "routing.csv"
+  plan:              "plan.csv"
+  itemtype_master:   "itemtype_master.csv"
+  aging_master:      "aging_master.csv"
+  mpq:               "mpq.csv"
+  buffer_master:     "buffer_master.csv"
+  inventory:         "inventory.csv"
+  # mg_preference    -- NOT PROVIDED. MG excluded by user instruction (phase1a is not run).
+  # belt_wire_mapping-- NOT PROVIDED. CTP has no belt-wire campaign data, so v6's
+  #                    `size_wire_campaigns_per_wave` never fires and every belt lot is
+  #                    sized by the ordinary wave-aware sizer. This is v6's own graceful
+  #                    fallback (`belt_to_wire = {}`), not a change.
+
+# ------------------------------------------------------------- CTP SOURCE MASTERS
+# Bundled inside this folder, so the project is SELF-CONTAINED and runs on any machine.
+# Path is resolved relative to this config file, never to the current working directory.
+ctp_inputs_dir: "ctp_inputfiles"
+ctp_files:
+  bom:                "jkt_bom_pcr 15.xlsx"
+  routing:            "jkt_routing_pcr 19.xlsx"
+  plan:               "CTP_PCR_Curing_Schedule_2026-07-16 1.xlsx"
+  itemtype:           "jkt_itemType_master_pcr.csv"
+  aging:              "jkt_aging_master_pcr 1.xlsx"
+  mpq:                "MOQ 5.xlsx"   # UPDATED 2026-07-17: plant MPQ. Bead Apex/Bundle 1000->400
+  #   (cut bead-apex over-production 68%->11%; makespan 42.67->40.12 d). The master carries
+  #   FREE-TEXT run-qty formats -- phase2 _parse_mpq() handles them all so they never silently
+  #   drop to a None floor again (see phases/phase2_lot_sizing.py _parse_mpq docstring):
+  #     Tread "310, 206"  -> 206  (SIZE-DEPENDENT: plant note "Change in M with the highest tread
+  #                                length: 12-14 in = 129 m / 15-20 in = 86 m; 310 vs 206 Nos".
+  #                                We use the SMALLER (206) as the universal floor so no tread
+  #                                size is forced to over-produce. Ask plant if a per-inch MPQ
+  #                                is wanted -- would need each tread SKU's inch.)
+  #     Cap Strip "9*1800" -> 16200   |  "Spool length (300)" -> 300   |  "3 Batches" -> None
+  #                                (compound, sized by Banbury batch_size, not a piece floor)
+  buffer:             "jkt_buffer_master_pcr.csv"
+  inventory:          "opening_wip.csv"
+  changeover_matrix:  "jkt_changeover_matrix_combined (1).xlsx"   # CTP-ONLY -- see MEMORY.md
+
+# ================================================================================
+# v6 TUNING -- every value below is copied from v6_wave_p2/config.yaml. Do not "fix".
+# ================================================================================
+
+# pre_curing_buffer_h: safety fallback between Green-Tyre finish and curing start,
+#   used only when the green tyre has no min_aging in the aging master.
+# global_max_lookback_h: safety ceiling for AEST (non-bottleneck items).
+# schedule_open_h: hours BEFORE the first curing slot that the plant's floor opens.
+# enforce_strict_horizon: a lot finishing past planEndDate is flagged PAST_HORIZON
+#   (still placed).
+pre_curing_buffer_h:     8
+global_max_lookback_h:   120
+schedule_open_h:         0
+enforce_strict_horizon:  true
+max_lot_duration_h:      8.0
+
+# FRC (belt cutter) campaign rules. Kept at v6's values for fidelity. INERT on CTP:
+# without belt_wire_mapping.csv, `belt_to_wire` is empty and no campaign is ever built.
+frc_campaign_max_m:  8000
+frc_belt_lot_max_mm: 400000
+frc_belt_lot_min_mm: 200000
+frc_cooldown_min:    360
+frc_pad_to_floor:    true
+
+selected_skus: []
+
+# ================================================================================
+# ROUTING RATE OVERRIDES -- USER/PLANT-CONFIRMED. Where the routing's rate is on the
+# WRONG BASIS (machine INPUT) and the demand is on another (machine OUTPUT).
+# ================================================================================
+#
+# --- CAP PLY SLITTER (machines 701, 702) -----------------------------------------
+# PLANT-CONFIRMED 2026-07-13:
+#     Cap strip slitter 1 :  33 MPM  x  12 bobbins
+#     Cap strip slitter 2 :  60 MPM  x  16 bobbins
+#     Bobbin change       :  18 min each, 4-5 times per 8 h shift
+#
+# THE BUG THIS FIXES. The routing states `60 M/MIN` and v6 divides the STRIP demand by it:
+#     13,513,491 m / 60 / 0.96  =  3,910 machine-hours  ->  272% of a 720 h month
+# That is a PHANTOM BOTTLENECK. It made the slitter the plant's #1 constraint, pushed
+# 1,116 lots (17.2%) past the horizon, and dragged a JUNE plan out to 25 AUGUST -- 752 green
+# tyres were late purely because they were waiting for cap strip that does not exist.
+#
+# The 60 was never the strip rate. It is the WEB (mother-roll) speed. The machine slits the
+# web into MANY strips at once and winds them onto BOBBINS in parallel:
+#     strip output = MPM x bobbins
+#         slitter 1 :  33 x 12  =   396 m/min
+#         slitter 2 :  60 x 16  =   960 m/min
+#
+# AVAILABILITY. A bobbin change is 18 min and happens up to 5 times per 8 h (480 min) shift:
+#     (480 - 5 x 18) / 480 = 0.8125     <- worst case; 4 changes gives 0.85
+# Folded into `efficiency` (which is what efficiency is for):  0.96 x 0.8125 = 0.78
+#
+# !! WE USE 396 -- THE **SLOWER** MACHINE -- FOR BOTH. THIS IS DELIBERATE AND CONSERVATIVE.
+#    v6 holds ONE proc_time per routed_product; it CANNOT give 701 and 702 different rates,
+#    and they differ by 2.4x. Using the FASTER rate for both would promise capacity the plant
+#    does not have. Using the slower rate for both never over-promises.
+#    Cost: slitter 2's extra capacity is not modelled, so the plan is pessimistic.
+#      conservative (396 both) :   729 machine-h  ->  51% per machine   <- what we use
+#      true (396 + 960)        :   capacity 45.7M m vs demand 13.5M     ->  29.6%
+#    Either way it is NOT a bottleneck. See MEMORY.md if per-machine rates are ever needed.
+routing_overrides:
+  "CAP PLY SLITTER":
+    proc_time:     396        # 33 MPM x 12 bobbins -- the SLOWER slitter. Conservative.
+    proc_time_UOM: "M/MIN"
+    efficiency:    0.78       # 0.96 machine eff  x  0.8125 bobbin-change availability
+
+# ================================================================================
+# PIECES PER CUT -- USER-CONFIRMED. What ONE cut of a cutter actually produces.
+# ================================================================================
+# USER 2026-07-13: "cuts/min is nos/min ... 15 cut/min that is tyres/min. 1 cut gives us
+#                   b1 and b2 required for 1 tyre."
+#
+# v6 has NO `CUTS/MIN` branch at all. It fell through to the generic `endswith("/MIN")`
+# rule -> `qty / proc_time`, which SILENTLY assumes 1 cut = 1 piece.
+#
+# That is right for the PLY CUTTER (1 cut = 1 ply) and WRONG for the BELT CUTTER, where a
+# single cut yields BOTH belt plies (B1 + B2) for one tyre. The demand is raised in NOS of
+# belt ply (2.000/tyre), so the cut count is qty / 2.
+#
+# Wrong (v6, 1 cut = 1 ply): 733,804 / 15 / 0.96 = 849 h on ONE machine with 720  -> 118%
+# Right (1 cut = 2 plies)  : 366,902 / 15 / 0.96 = 425 h                          ->  59%
+pieces_per_cut:
+  BELT CUTTER: 2      # 1 cut = 1 tyre = B1 + B2. USER-CONFIRMED.
+  # PLY CUTTER: 1     # default. 1 cut = 1 ply. Do not list; 1 is the default.
+
+# ================================================================================
+# AGING FALLBACK BY ITEMTYPE -- from the plant's own table (ctp_inputfiles/aging_table_pcr.png)
+# ================================================================================
+# The per-ITEM `jkt_aging_master_pcr.csv` ALWAYS WINS. This is a FALLBACK, used only for an
+# item that master does not carry -- instead of silently taking v6's generic (0 h, 72 h).
+#
+# That default was doing real damage: `CAP 66 - CAPSTRIP` (61% of net demand) has NO row in
+# the aging master, so phase2 sized its lots believing max_aging = 72 h. Its real shelf life
+# is 24 h. Cap strip is a bare 10 mm tacky ribbon on an open bobbin -- it loses building tack
+# fast in Chennai ambient. A 3x-too-long shelf life means the scheduler builds it far too
+# early and it arrives at the TBM dead.
+#
+# PCR column, transcribed EXACTLY from the plant table. Blank = not stated -> we do NOT invent
+# one; the item keeps v6's default for that side.
+#   GREEN_TYRE  15 min / 1 day      TREAD     2 h / 3 days     SIDEWALL   2 h / 3 days
+#   BELT        -    / 1 day        PLY       -   / 1 day      INNERLINER 6 h / 3 days
+#   BEAD_APEX   -    / 3 days       CAPSTRIP  -   / 1 day      CHAFFER    -   / 1 day
+#   FINAL_COMPOUND / MASTER_COMPOUND: blank -- the master carries these; do not override.
+#
+# NOTE the table's own footnote: "Silica tread 1 day / Carbon tread 3 days". We CANNOT apply
+# that from item_type alone -- there is no silica/carbon flag anywhere in the masters -- so
+# Tread is left at 3 days. THIS IS AN OPEN QUESTION FOR THE PLANT.
+aging_fallback_by_itemtype:
+  "Green Tyres":            {min_h: 0.25, max_h: 24.0}
+  "Tread":                  {min_h: 2.0,  max_h: 72.0}
+  "SideWall":               {min_h: 2.0,  max_h: 72.0}
+  "Steel Belt":             {max_h: 24.0}
+  "Steel Belt Edge Strip":  {max_h: 24.0}
+  "Ply":                    {max_h: 24.0}
+  "Inner Liner":            {min_h: 6.0,  max_h: 72.0}
+  "Bead Apex":              {max_h: 72.0}
+  "Apex":                   {max_h: 72.0}
+  "Cap Strip":              {max_h: 24.0}    # <- fixes CAP 66 - CAPSTRIP (61% of net demand)
+
+  # !! `Capstrip Mother Roll` had NO aging row ANYWHERE, and that was catastrophic.
+  # phase5:886 `DEFAULT_MAX_AGE_H = 365 * 24.0` -> an item with no row inherits a
+  # *** 365-DAY (8,760 h) *** shelf life. phase2 gave the same item 72 h. The two phases
+  # disagreed about one item by 121x.
+  # The 8,760 h then DISABLED the safety brake in `resync_short_life_components`
+  # (phase5:2100, `_pred_cap = predecessor_finish + predecessor_max_age`), which is the only
+  # thing that holds a lot back from being ratcheted forward. 1,376 other lots WERE held by
+  # that guard; cap strip never was -- so it smeared 500 h and finished 12 July.
+  # An ABSENT ROW is the same class of bug as a BLANK CELL. See the present-but-blank rule.
+  # USER-CONFIRMED 2026-07-13: "CAP 66-MOTHERROLL -- aging 0 to max 24 hr".
+  # (I had guessed 72 h from "it is a big interleaved roll". WRONG. The plant says 24 h --
+  #  the same shelf life as the cap strip slit from it. Do not re-guess this.)
+  "Capstrip Mother Roll":   {min_h: 0.0, max_h: 24.0}    # PLANT-CONFIRMED
+  "Chaffer":                {max_h: 24.0}
+  "SLITTED MATERIAL":       {max_h: 24.0}
+  "PRE CUT ROLL MATERIAL":  {max_h: 24.0}
+
+# ================================================================================
+# EXCLUDED ITEMS -- no process data exists for these, so they CANNOT be scheduled
+# ================================================================================
+# USER INSTRUCTION 2026-07-13: "remove those, we don't have the data for those from the
+# plant, do not consider those".
+#
+# These routed_products have NO proc_time and NO proc_time_UOM in `jkt_routing_pcr 17.xlsx`
+# (and mostly no machine either). An operation with no cycle time cannot be scheduled, and
+# NO VALUE HAS BEEN INVENTED.
+#
+# USER DECISION 2026-07-13: "skip the ITEM only, NOT the full SKU demand."
+#
+# ONLY the broken ITEM is removed from the routing. THE SKU STAYS IN THE PLAN, and all its
+# OTHER components are scheduled normally. Example: SKU 1325225518111HRHB0 has 199 BOM rows;
+# exactly ONE is broken (`GT 2568 HT2` has no proc_time). The other 198 -- tread, belt, ply,
+# bead, cap strip, compound -- are perfectly good and WILL be scheduled.
+#
+# !! WHAT THIS MEANS, AND IT MUST NEVER BE HIDDEN:
+#    The curing plan still cures those tyres, and every component gets made -- but the GREEN
+#    TYRE itself is never built, because no cycle time exists for it. The plant would make all
+#    the parts and never assemble them.
+#    THIS IS REPORTED LOUDLY on every run (adapt_inputs, and again in the schedule report).
+#    It is a KNOWN, DECLARED hole -- not a silent one. That is the whole difference.
+#
+# To close it: fill proc_time / proc_time_UOM / machines in the routing master and delete the
+# entry here. `GT 2568 HT2` is ONE NUMBER away -- its machine ("3409") is already there.
+excluded_items:
+  - "GT 2568 HT2"      # Green Tyres, BUILDING -- SKU 1325225518111HRHB0, 19,036 tyres.
+                       #   Machine "3409" IS present. ONLY proc_time is missing.
+                       #   (peer green tyres: 39.5-82 SEC, median 65)
+  - "GT 1482 UHL"      # Green Tyres, BUILDING -- SKU 1325214812074TUHL0, 14,670 tyres.
+                       #   No proc_time AND no machine.
+  - "TCA313"           # FINAL COMPOUND, FINAL MIXING -- SKU 1325225518111HRAT0, 1,980 tyres.
+                       #   No proc_time, no machine, no batch_size.
+  # ---- NEW 07-16 PLAN HOLES (2026-07-16): the CTP_PCR_Curing_Schedule_2026-07-16 plan adds
+  #   8 SKUs; these items are on the new demand but have NO proc_time in jkt_routing_pcr 19
+  #   (routing 19 == 17 on proc_time coverage -- the new plan just HITS previously-dormant
+  #   holes). Skip the ITEM only; the SKU stays. ASK THE PLANT for these cycle times.
+  - "GT 1684 ROYL"       # Green Tyres, BUILDING -- no proc_time
+  - "GT 1865 ROYL RENO"  # Green Tyres, BUILDING -- no proc_time
+  - "GT 1916 ROYL"       # Green Tyres, BUILDING -- no proc_time
+  - "GT 1965 ROYL"       # Green Tyres, BUILDING -- no proc_time
+  - "GT 2258 RAN HPE"    # Green Tyres, BUILDING -- no proc_time
+  - "SWRS30"             # SideWall, EXTRUDER -- no proc_time
+  - "T7110"              # FINAL COMPOUND, FINAL MIXING -- no proc_time
+  # NOTE: MASTER COMPOUNDs with no cycle time (MTCM313, TBA827, XMT180, + qty=0) are
+  #   auto-skipped-and-assumed-available by phase2 (USER-DIRECTED 2026-07-16), declared
+  #   loudly each run. No need to list them here.
+
+# ================================================================================
+# ITEMTYPE GAP FILLS -- items that are PRODUCED but have no row in the itemtype master
+# ================================================================================
+# v6 keys MPQ floors, aging, planning_max_aging, AGE_OVERRIDE_H and the MASTER COMPOUND
+# skip on the RAW ItemType string, and it builds its map from master rows ONLY -- it
+# never canonicalises and never guesses from a code prefix. An item with no row is
+# silently untyped, and EVERY one of those rules quietly fails to fire on it.
+#
+# These are USER-CONFIRMED, not derived. Each one is written into inputs/itemtype_master.csv
+# by adapt_inputs.py and reported on every run.
+#
+# NOTE: the 226 green tyres are NOT listed here -- they are derived DETERMINISTICALLY from
+# the routing (department == BUILDING). See adapt_inputs.itemtype().
+# !! THESE WIN OVER THE ITEMTYPE MASTER. They are the user's own confirmations, and the
+#    master is KNOWN to be wrong on at least one of them (see CAP30). Every override that
+#    actually contradicts the master is printed LOUDLY on every run, so it can never rot.
+#
+# Everything NOT listed here is filled automatically from `bom.child_description`, which IS
+# the ItemType column (it agrees with the master on 99.66% of the 1,476 codes they share).
+# See adapt_inputs.itemtype().
+itemtype_overrides:
+  # ---- USER-CONFIRMED 2026-07-13 -------------------------------------------------------
+  "CAP 66 - CAPSTRIP": "Cap Strip"    # "cap 66 capstrip is capstrip".
+                                      # 61% of net demand (15.7M m, 42.9 m/tyre) and it had NO
+                                      # master row -> config's `Cap Strip: 24.0` aging policy
+                                      # never fired; the item silently inherited v6's 72 h
+                                      # default = 3x its real shelf life.
+
+  "CAP30": "Cap Strip"                # !! THE MASTER IS WRONG HERE. It says CALANDARED ROLL.
+                                      # USER: "CAP30 : Capstrip (in SMART mentioned as
+                                      # calandered roll which is not correct)".
+                                      # This override BEATS the master. Corroborated by the
+                                      # BOM: `CAP30 - CAPSTRIP` -> child_description "Cap Strip".
+
+  "TRD 1825 UXT":     "Tread"
+  "TRD 1776 RAN HPE": "Tread"
+  "SWRS63":           "SideWall"
+  "IL097":            "Inner Liner"
+  "BA16006":          "Bead Apex"
+
+  # v6 SKIPS MASTER COMPOUND in phase2 ("assumed available - never produced"). While these
+  # were untyped, `mc_skip` never fired and they were generating REAL PRODUCTION LOTS on the
+  # master mixers - on top of 49 TONNES of them already sitting in opening WIP.
+  "MT871":  "MASTER COMPOUND"
+  "MT872":  "MASTER COMPOUND"
+  "MT1511": "MASTER COMPOUND"         # not in the user's list, but same 145/145 MT#### rule
+  "MT1512": "MASTER COMPOUND"
+
+# ================================================================================
+# CTP CHANGEOVER MATRIX -- machine-id -> matrix "machine" (line) name
+# ================================================================================
+# The plant matrix `jkt_changeover_matrix_combined (1).xlsx` is keyed on a machine NAME
+# ("4 RC Calendar"), but the routing is keyed on a machine ID ("901"). The two sets have
+# ZERO string overlap, so this table is the bridge. It is built from the user's own
+# machine list (`pcr machines.png`) -- NOT guessed.
+#
+# !! REVIEW THESE. The IDs come straight from the machine list; the right-hand names are
+#    matched to the 22 line names actually present in the matrix. Where the wording differs
+#    the match is noted. Correct any line here -- nothing else needs to change.
+#
+# A machine NOT listed here, or a pair the matrix does not carry, falls through to v6's own
+# `compute_changeover_min` (mixing = 2 min, everything else = 15 min). Unchanged v6 behaviour.
+#
+# ================================================================================
+# !! MIXER CHANGEOVER = 2 MIN. PLANT-CONFIRMED 2026-07-14. THIS QUESTION IS CLOSED.
+# ================================================================================
+# USER, VERBATIM: "for mixer take the changeover 2 min for any mixer."
+#
+# 2 MINUTES. ANY MIXER. ANY COMPOUND PAIR.
+#   mixers covered : 270M, 430-1, 430-2, 440M, 310, F270   (ALL of them)
+#   compound pairs : ALL of them -- INCLUDING halobutyl transitions.
+#
+# NO CODE CHANGE WAS NEEDED, AND NONE WAS MADE. This is ALREADY exactly what v6 does:
+# `compute_changeover_min` has a department==MIXING branch -> MIXING_CHANGEOVER_MIN = 2,
+# and it fires because the plant changeover matrix has NO MIXER LINE AT ALL (22 lines,
+# not one of them is a mixer). So every mixer pair misses the matrix and lands on the
+# 2-minute rule. The right answer arrives by the right route.
+#
+# !! THIS NOTE EXISTS SO NOBODY LATER "FIXES" THE 2-MINUTE FALLBACK THINKING IT IS A GAP.
+#    It is NOT a gap. It is the CORRECT, PLANT-CONFIRMED value.
+#    DO NOT add mixer rows to the changeover matrix.
+#    DO NOT invent a halobutyl clean-out. The plant was asked; the answer was 2 min.
+#    (`mixer_changeover_min: 2` is declared in the v2 FIX FLAGS block at the top of this
+#     file purely so the number is VISIBLE. It documents v6; it does not alter it.)
+machine_to_changeover_line:
+  "901":  "4 RC Calendar"             # machine list: "4 Roll Calender"
+  "1101": "Roller Head Calendar PCR"  # machine list: "Roller Head Calender PCR"
+  "1001": "Triplex PCR SW"            # machine list: "Triplex Extruder PCR"    (makes SideWall)
+  "1002": "Quintoplex PCR Tread"      # machine list: "Quintoplex Extruder PCR" (makes Tread)
+  "1103": "Ply Cutter PCR"            # machine list: "Textile Ply Cutter PCR"
+  "1104": "Fisher Cutter PCR"         # machine list: "Fischer Ply Cutter PCR"  (not in routing today)
+  "801":  "Belt Cutter PCR"           # exact
+  "601":  "Cap Ply Cutter"            # exact. NB the routing runs op EDGE GUM on 601, and the
+                                      #   machine list confirms 601 outputs "Cap ply, Edge gum".
+  "2401": "Chaffer Slitter"           # machine list: "Chafer slitter"  (matrix spells it "Chaffer")
+  "2402": "Chaffer Slitter"
+  "1201": "PCR Bead Winding"          # machine list: "Bead Winding PCR"
+  "201":  "PCR Bead Apexing"          # machine list: "Bead Apexing PCR" (ids 0201/0202)
+  "202":  "PCR Bead Apexing"
+  # ---- deliberately NOT mapped: the matrix carries no line for these ----
+  #   701, 702         Cap Strip Slitter   -> no matrix line
+  #   2501, 2502       Chafer doubling     -> no matrix line
+  #   2001             Bias cutter         -> matrix has only "Bias Cutter TBR" (TBR, not PCR)
+  #   3401..3411       Building            -> no matrix line
+  #   curing presses   Curing              -> no matrix line (curing is a pinned echo anyway)
+  #   270M/430-1/430-2/440M/310/F270  Mixers -> no matrix line; v6's dept-MIX rule gives 2 min
+
+# ================================================================================
+# PLANNING MAX AGING -- DELETED 2026-07-14. (A) DEFECT. DO NOT RE-ADD IT.
+# ================================================================================
+# `planning_max_aging_h` USED TO LIVE HERE, and adapt_inputs.py wrote it out as
+# inputs/planning_max_aging.csv in v6's master schema. BOTH ARE NOW GONE.
+#
+# WHY. **I INVENTED THAT FILE. THE PLANT NEVER SUPPLIED ONE.** Its own Notes column
+# said "from ctp_v6/config.yaml" -- it was CONFIG LAUNDERED INTO A CSV TO LOOK LIKE A
+# PLANT MASTER. Every other file in inputs/ is a reshape of something the plant sent.
+# That one was a policy I made up, dressed as data, and then read back as if it were
+# authority. That is the whole defect.
+#
+# IT WAS LIVE, NOT DEAD. phase4_cpm.py:370-377 read it and built `planning_max_map`,
+# which feeds AEST via `get_effective_max_aging = min(chemistry_max, planning_max)`.
+#
+# IT WAS HARMLESS BY COINCIDENCE, NOT BY CONSTRUCTION -- which is what made it a
+# LANDMINE. CAP30 and CAP STRIP 28 carry 72 h CHEMISTRY while the invented file said
+# Cap Strip = 24 h. It only stayed inert because CAP30 is not routed and not a BOM
+# child, so it never produces a lot. The day the plant loosens CAP 66 - CAPSTRIP to
+# 72 h, this file would have silently cut it back to 24 h on 136 lots and NOBODY WOULD
+# HAVE KNOWN WHY.
+#
+# DELETION IS A PROVABLE ZERO SCHEDULE DELTA. Verified 2026-07-14 against the real
+# inputs, over the ONLY set that can ever produce a lot (routed AND a BOM child):
+#     policy-mapped items                                : 1,820
+#     PRODUCIBLE items where min(chem, planning) != chem :     0   <- zero. none.
+#     the single item where planning BOUND (CAP30, 72 -> 24 h): NOT routed, NOT a BOM
+#         child -> never enters demand -> never becomes a lot -> phase4 never sees it.
+# With the file gone, `load_planning_max_aging_map` returns {} and
+# `get_effective_max_aging` falls back to chemistry max for every item. AEST windows
+# are IDENTICAL, item for item.
+#
+# v6 handles the file MISSING gracefully and says so out loud (phase4_cpm.py:142):
+#     "planning_max_aging policy empty - AEST will use chemistry max_aging only"
+#
+# IF A REAL PLANNING-AGING POLICY IS EVER SUPPLIED BY THE PLANT, it belongs in
+# ctp_inputfiles/ as a plant master with a real provenance -- NOT here, and NOT
+# synthesised out of this config.
+
+# (B) v6 has a LEVELED building mode, shipped OFF. Its lead is 3.0 d = BTP GT freshness.
+# CTP GT lives 24 h. Never tested on CTP with a matching lead.
+building_level:            false   # TESTED 2026-07-14: true -> makespan 36.2 -> 64.6 d. v6's note was RIGHT. LEAVE OFF.
+building_level_lead_days: 2.0
+
+building_time_phased:      false   # REVERTED to v6
+building_tp_bucket_h:      24.0
+building_tp_slack:         1.0
+
+# ================================================================================
+# (C) IDEA 1 -- EARLIEST-FINISH-TIME BUILDING SPREAD.  *** ON. USER-DIRECTED 2026-07-17. ***
+# ================================================================================
+# WAS false (= v6 cap-and-spill FFD, bit for bit). NOW TRUE. A DEVIATION FROM v6, and a
+# (C) ALGORITHM -- a NEW rule, not a repair. v6's packer executes exactly as written; we are
+# choosing a different rule.
+#
+# THE DEFECT IT TARGETS -- THE BINDING ONE. MEASURED on the shipped (chrono) state:
+#   GT idle delay (actual start - material ready): median 34.6 h, mean 60.6 h, max 310 h,
+#     TOTAL 50,433 h. Only 76 of 832 lots (9.1%) start within 1 h of being ready.
+#   MEANWHILE building sits 37.7% IDLE (3,418 of 9,075 machine-hours over the same span).
+#   mean machines USED per GT code = 1.11, mean ALLOWED by routing = 3.43. 30 of 35 codes
+#   use fewer machines than routing permits.
+#   => Lots queue 50,433 h while machines idle 3,418 h. The FFD packer opens ONE machine per
+#      code and keeps feeding it to the ~545 h fair-share cap. ON = each lot goes to the
+#      routing-eligible machine with the EARLIEST FINISH, so a code fans out as far as its
+#      volume needs and no further.
+#
+# MEASURED 2026-07-17 -- controlled A/B, config md5-restored each cell, invariants held in
+# every cell (press double-book 0, precedence_neg_gap 0, curing plan IDENTICAL/verbatim):
+#   ON THE PRE-CHRONO BASELINE (40.12 d) -- HISTORICAL, superseded:
+#     OFF 40.12 d | 197 chg | 3/30 codes >=2 machines || ON 36.98 d | 312 chg | 21/30
+#   ON THE SHIPPED (chrono) BASELINE -- THESE ARE THE LIVE NUMBERS:
+#     OFF (chrono only)   38.79 d | GT over-24h 55.34% | 197 bld changeovers
+#     ON  (chrono + EFT)  35.85 d | GT over-24h 64.25% | 307 bld changeovers
+#     ON  + dispatch lft  35.54 d | GT over-24h 63.91% | 307 bld changeovers
+#
+# !!! THE COST IS REAL AND IT IS AGING. READ THIS BEFORE DEFENDING THE NUMBER. !!!
+#   -2.94 d of makespan costs +8.9 pp of GREEN-TYRE OVER-AGE (55.34% -> 64.25%) and +110
+#   building changeovers. This VIOLATES the standing rule (correctness beats makespan) on its
+#   face; it is shipped ONLY because the user directed it explicitly after being shown the
+#   trade twice. It is NOT a free win. wip_netting_chronological (CTP #26) is the free win;
+#   this is not.
+#   WHY THE TRADE EXISTS (it is not an artifact): building has 37.7% idle it CANNOT SPEND,
+#   because the PRESS bank is 88.2% booked. Building faster does not get tyres cured sooner --
+#   it gets them BUILT sooner and then they WAIT for a press that is already full, and age.
+#   THE PRESS IS THE WALL. Flexibility in building just runs you into it earlier.
+#
+# WHAT IT DOES NOT FIX:
+#   * It does NOT protect sole-eligible codes -- it piles flexible work onto 3409 and DELAYS
+#     GT 2618 RAN ATB (the code that starves critical press 4839) from 36.9 h to 45.7 h queue.
+#   * At 35.85 d building is NO LONGER the constraint: 89.4% of GT lots are material-late
+#     before any machine contention. UPSTREAM COMPONENT SUPPLY binds beyond this point.
+#   * It cannot fix rate-mismatch: GT T1457 STAR is cured on 3 presses in parallel but has
+#     only 2 routing-eligible TBMs. That is a DATA fix (ask the plant for alt TBMs).
+# NOT building_level (that capped daily qty and blew the makespan 36 -> 64 d).
+# NOT building_time_phased (measured IDENTICAL 36.98 d, but +26 more changeovers -- redundant).
+# See the block comment at BUILDING_SPREAD_EFT in phase5_forward_placement_v2.py.
+building_spread_eft:       false
+# Sticky band, minutes: among machines finishing within this of the best, prefer the one
+# already running this code (no changeover), then least-loaded. Stops EFT shredding
+# campaigns into setups for nanosecond gains. Default 40 = the same-size changeover.
+building_spread_eft_sticky_min: 40.0
+
+
+
+
+# ================================================================================
+# CTP DEVIATION #26 -- CHRONOLOGICAL WIP NETTING.  *** ON. USER-DIRECTED 2026-07-17. ***
+# ================================================================================
+# WAS: false ("REVERTED to v6 (pro-rata smear)"). NOW TRUE. This is a DEVIATION FROM v6.
+#
+# WHAT v6 DID (the smear) AND WHY IT IS WRONG. Opening WIP is the ONLY way physical floor
+# stock enters this model -- phase5's _material_ready_ns (:1708) counts ONLY predecessors
+# `in schedule` (i.e. lots PRODUCED this month); opening stock is NEVER a term in it. So HOW
+# phase1c distributes the netting IS the whole ballgame. v6 spread each item's saving EVENLY
+# across every in-window demand row, so stock PHYSICALLY ON THE FLOOR AT t=0 was rationed
+# across the item's whole aging window instead of covering the demand due FIRST.
+# The code's own measured example (see the block comment at phase1c_mrp_netting.py:526):
+#     IL5 WIP on floor at t=0     : 3,729 kg
+#     IL5 GROSS demand, first 24 h: 2,479 kg   <- floor stock covers this OUTRIGHT
+#     pro-rata ratio              : 0.6188
+#   => the first 24 h was netted only 38%, 1,534 kg SURVIVED, and A MIXING LOT WAS CREATED
+#      THAT OCCUPIED A MIXER AT HOUR 0 AND GATED THE FIRST GREEN TYRE -- TO MAKE COMPOUND
+#      THE PLANT ALREADY HAD. Same shape: S53 (0.379), T15 (0.730), PCRT15 (0.654), B278 (0.639).
+#
+# ON = consume the saving CHRONOLOGICALLY, earliest need_by first (the ordinary MRP rule).
+#
+# INVARIANT (verified in the run log, both modes): the two modes remove the IDENTICAL TOTAL
+# -- 2,577,439 units. ONLY WHICH ROWS are netted changes. The cascade, the shelf-life window
+# and WHICH rows are eligible are all untouched. It costs NOTHING in material terms: the
+# stock is already on the floor.
+#
+# MEASURED 2026-07-17 -- matched A/B, both cells `--from phase1c --force`, config restored to
+# a verified md5 after each run, and the result REPRODUCED twice on separate runs:
+#     OFF (v6 smear)   40.12 d | GT over-24h 57.77% | 197 bld chg | curing plan REFERENCE
+#     ON               38.79 d | GT over-24h 55.34% | 197 bld chg | curing plan IDENTICAL
+#   Also: first material day 2.68 -> 1.32 | building first start 2.72 -> 1.32
+#         material-late median 47.5 h -> 22.6 h | all invariants hold | press double-book 0
+#
+# WHY THIS ONE IS SAFE WHERE OTHER LEVERS ARE NOT: it is the ONLY lever measured that improves
+# makespan AND AGING TOGETHER (-1.33 d and -2.43pp over-age), at ZERO extra changeovers, with
+# the curing plan byte-identical. Every other lever trades aging for days:
+#     building_spread_eft  36.98 d but over-age 62.58%
+#     best_press_curing: the "41.27 d (LOSES)" here is STALE -- measured on the OLD 40.12 baseline
+#       (phase6-only, stale upstream). On the CURRENT shipped state (chrono+eft+cascade) an offline
+#       bit-exact replay of best_press_reassign gives 32.69 d (FASTER, -3.16 d, all scheduling
+#       invariants valid). It is DISQUALIFIED ON AGING, not makespan: GT over-age 64.0% -> 97.9%
+#       (green age median 35 h -> 146 h). The makespan gain IS the aging loss. Do not quote 41.27.
+# Per the standing rule (correctness beats makespan) this is closer to a DEFECT FIX than a
+# policy choice -- it stops the model disbelieving stock the plant physically has.
+#
+# NOTE -- COUPLING: the 2026-07-17 aging_master edit (GT max age 24 -> 48 h) AMPLIFIES the
+# smear, because phase1c uses max_h as the netting window (`is_in_window`, :486): doubling
+# GT max_h doubles the rows the smear divides across, thinning every early row further.
+# Chronological removes that coupling entirely.
+wip_netting_chronological: true
+
+# ================================================================================
+# CTP DEVIATION #28 -- CONVERGENCE LOOP: build against the press time the press HAS
+# ================================================================================
+# DEFAULT OFF = today's behaviour, bit for bit.
+#
+# THE DEFECT this closes. phase4/phase5 aim every green tyre at the press start time
+# in plan.csv. phase6 then re-times the press -- MEASURED: 6,309 of 6,975 blocks slide
+# LATER, median 49.5 h, max 80.3 h -- and phase6 is the LAST phase, so building is
+# never told. The green tyre is therefore built ~2 days before the press can take it.
+#   MEASURED at the baseline (schedule_open_h 0):
+#     green-tyre age at the press: median 45.6 h | p90 72.3 h | worst 103.0 h
+#     75.5% of tyres cured past their 24 h shelf life
+#     17,104 green tyres standing on the floor (time-weighted). Little's Law closes:
+#       17,104 tyres / 425.3 tyres-per-h = 40.2 h  ==  the measured mean age.
+#
+# WHAT IT DOES. Re-runs phase4 -> phase5 -> phase6 with `need_by` replaced by phase6's
+# OWN revised press start times, until those times stop moving. It changes NO RULE in
+# any phase -- it re-runs the same machinery against a corrected input. phase6 always
+# re-reads plan.csv for orig_start, so the press can never be pulled EARLIER than plan.
+#
+# COST: one extra phase4+phase5+phase6 pass per iteration (~60 s each).
+
+
+dispatch_priority: item_code
+resync_chain_mode: false   # v6 default
+
+# ================================================================================
+# CTP DEVIATION #30 -- MPQ OVER-PRODUCTION DOES NOT CASCADE DOWN THE BOM
+# ================================================================================
+# FOUND BY THE USER, BY EYE, from two totals in the floor schedule -- after the pipeline
+# printed "all_invariants_hold: YES". Every automated gate passed.
+#
+# THE DEFECT: phase1b explodes the BOM from DEMAND. phase2 then applies the MPQ floor PER
+# ITEM, INDEPENDENTLY (`lot_qty_full = max(raw_qty, mpq_min)`), with NO feedback to children.
+# Both sides are locally correct. They never talk. So a parent rounded up to its MPQ floor
+# creates demand its children were never told about.
+#   MEASURED (shipped 35.85 d baseline): 53 items short, 124,485 units uncovered.
+#     Bead Bundle      73,023 (25 items)   <- "you cannot apex a bead you never wound"
+#     CALANDARED ROLL  34,185 ( 5 items)   <- from Ply
+#     FINAL COMPOUND   16,402 (18 items)
+#   Bead chain: apex MADE 828,526 (+10.3% MPQ round-up; 40.3% of buckets AT the 400 floor)
+#   vs bundles MADE 732,861 + usable WIP 21,641 = 754,502.  74,024 apexes have NO BEAD.
+#   ROOT: SUB_WAVE_BUCKET_H_SHORT = 12.0 (phase2). Apex max_aging 24h < 48h threshold -> 12h
+#   sub-buckets -> median raw 512, 40.3% below the 400 floor. Bundle max_aging 48h is NOT
+#   < 48h -> no sub-bucketing -> median raw 2,913, only 6.7% below floor. 400 pieces is ~14h
+#   of apex demand -- LARGER than the 12h bucket it must fit in. THAT asymmetry is the defect.
+#   Do NOT just widen the bucket: apex dies in 24h, so a wider bucket trades over-production
+#   for expiry 1-for-1.
+#
+# mpq_balance_gate: the balance REPORT always runs (writes phase2_bom_shortfall.csv).
+#   true = STOP the run on any uncovered child. Turn on once you have seen a clean run.
+mpq_balance_gate:        false
+# mpq_cascade_to_children: true = derive child demand from parent MADE, not parent DEMAND,
+#   iterated to a fixpoint. PROVABLY CANNOT EXPLODE (max(raw,mpq) is monotone + 1-Lipschitz
+#   on an acyclic BOM: 495/495 items, 0 cycles) and is SELF-DAMPING (cascaded demand pushes
+#   buckets ABOVE their floors, so total MPQ surplus FALLS 169,334 -> 167,598 even as
+#   production rises +132,128 = +0.46%). Converges in 2 passes, measured.
+#   COST: +62.3 h of 12,103 h. Bead Bundle +75,860 (+42.9 h on 1201, a SINGLE winder:
+#   62.2% -> 68.2% true util, 238.6 h idle within its used days); CALANDARED ROLL +37,781
+#   (+15.6 h). BUILDING -- THE CONSTRAINT -- GETS +0.00 h (Green Tyres has NO MPQ and is the
+#   parent of every inflating item, so nothing cascades into it). 0 new lots => 0 new
+#   changeovers. THE PLAN GETS LONGER. That is the correct answer -- the material is not there.
+#
+# ANSWERED 2026-07-17, USER-DIRECTED -- THE QUESTION THAT DECIDED THIS FIX:
+#   Q: "Bead apex minimum run is 400 Nos. If only 250 are needed, does the machine PHYSICALLY
+#       PRODUCE 400 apexes (consuming 400 bundles), or produce 250 and just HOLD THE LINE for
+#       the minimum run time?"
+#   A: "PRODUCE 400 apexes. It should follow the MPQ file."   <-- MPQ IS PIECES, NOT TIME.
+# So a floored apex run really does consume 400 bead bundles, the material balance is real,
+# and the cascade is the CORRECT fix. (Had the answer been TIME, this would be VOID: lot_qty
+# would stay 250, only duration_min would reflect the floor, and the shortfall would vanish
+# with zero extra winding.) => TURNED ON.
+#
+# !! WHAT REMAINS UNRESOLVED, AND IT IS A REAL COST -- DO NOT LET THIS BE FORGOTTEN:
+# !! Bead Apex MaxAging is 24 h (cut 72 -> 24 by the UNSIGNED 2026-07-16 23:23 upload). So the
+# !! ~77,596 surplus apexes CANNOT go to stock -- this cascade now winds ~73,023 REAL bead
+# !! bundles to make apexes that EXPIRE BEFORE USE. Apex already carries 1,695 expiry
+# !! violations (2nd worst item type in the plant, 66.6% of its lots). That is now CORRECT and
+# !! DELIBERATELY WASTEFUL: the plan is executable and it plans scrap.
+# !! THE ROOT IS NOT THE MPQ -- it is SUB_WAVE_BUCKET_H_SHORT = 12.0 (phase2). Apex max_aging
+# !! 24h < the 48h threshold -> 12h sub-buckets -> median raw 512, 40.3% below the 400 floor.
+# !! Bundle max_aging 48h is NOT < 48h -> no sub-bucketing -> median raw 2,913, 6.7% below.
+# !! 400 pieces is ~14h of apex demand -- LARGER than the 12h bucket it must fit in.
+# !! Widening the bucket is NOT free: apex dies in 24h, so it trades over-production for
+# !! expiry 1-for-1. THE REAL FIX IS TO CONFIRM OR REJECT THE 24h WITH THE PLANT.
+mpq_cascade_to_children: true
+mpq_cascade_max_passes:  12   # MEASURED: real BOM depth needs ~6-7, not the 2 the offline model predicted
+
+component_rope: false

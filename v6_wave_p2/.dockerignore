@@ -1,0 +1,16 @@
+# Keep image small — DB-only mode means no master CSVs ship in the image.
+outputs/
+outputs2/
+inputs/
+*.pyc
+__pycache__/
+phases/__pycache__/
+.git/
+.gitignore
+.vscode/
+.idea/
+.env
+*.log
+*.tmp
+.tmp_*
+phases/.p5fix*
